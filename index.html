@@ -1,0 +1,2422 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kronika 5e — D&D AI RPG Engine</title>
+  <link rel="icon" type="image/jpeg" href="./assets/icon.jpg" />
+  <link rel="apple-touch-icon" href="./assets/icon.jpg" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0d0b14" />
+
+  <script>
+    (function() {
+      try {
+        var savedTheme = localStorage.getItem('kronika5e_theme');
+        if (savedTheme === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else if (savedTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            gold: { 400: '#f5c451', 500: '#d9a441', 600: '#b38229' },
+            arcane: { 400: '#a78bfa', 500: '#8b5cf6', 600: '#6d28d9' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            display: ['Georgia', 'Cambria', 'Times New Roman', 'serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #f5f0e6;
+      --bg-grad-1: rgba(217, 164, 65, 0.16);
+      --bg-grad-2: rgba(139, 92, 246, 0.12);
+      --surface-glass: rgba(255, 252, 245, 0.84);
+      --surface-elevated: rgba(255, 255, 255, 0.92);
+      --border-hairline: rgba(120, 90, 45, 0.22);
+      --text-primary: #1f1a14;
+      --text-secondary: #5c5042;
+      --text-muted: #7c6f5f;
+      --accent: #9c6e1d;
+      --accent-soft: rgba(179, 130, 41, 0.14);
+      --arcane: #6d28d9;
+    }
+    html.dark {
+      --bg-canvas: #0d0b14;
+      --bg-grad-1: rgba(217, 164, 65, 0.14);
+      --bg-grad-2: rgba(124, 58, 237, 0.2);
+      --surface-glass: rgba(22, 18, 34, 0.84);
+      --surface-elevated: rgba(34, 28, 52, 0.9);
+      --border-hairline: rgba(217, 164, 65, 0.2);
+      --text-primary: #f4efe6;
+      --text-secondary: #c4b8d1;
+      --text-muted: #8f829e;
+      --accent: #f5c451;
+      --accent-soft: rgba(245, 196, 81, 0.14);
+      --arcane: #a78bfa;
+    }
+    html, body {
+      min-height: 100dvh;
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(circle at 15% 10%, var(--bg-grad-1), transparent 45%),
+        radial-gradient(circle at 85% 90%, var(--bg-grad-2), transparent 45%);
+      background-attachment: fixed;
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+    .glass-panel {
+      background: var(--surface-glass);
+      border: 1px solid var(--border-hairline);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .card-flat {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-hairline);
+    }
+    .accent-btn {
+      background: linear-gradient(135deg, #f5c451 0%, #b38229 100%);
+      color: #141008;
+      font-weight: 700;
+    }
+    .accent-btn:hover { filter: brightness(1.06); }
+    .arcane-btn {
+      background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+      color: #fff;
+      font-weight: 600;
+    }
+    .arcane-btn:hover { filter: brightness(1.08); }
+    .text-theme-primary { color: var(--text-primary); }
+    .text-theme-secondary { color: var(--text-secondary); }
+    .text-theme-muted { color: var(--text-muted); }
+    .text-theme-accent { color: var(--accent); }
+    .border-theme { border-color: var(--border-hairline); }
+    .bg-accent-soft { background: var(--accent-soft); }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: var(--border-hairline); border-radius: 999px; }
+    .tap-target { min-height: 44px; min-width: 44px; }
+    .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 74px); }
+    @media (min-width: 1024px) { .safe-bottom { padding-bottom: 24px; } }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .anim-in { animation: fadeSlide 0.24s ease-out both; }
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 12px rgba(245, 196, 81, 0.35)); }
+      50% { filter: drop-shadow(0 0 26px rgba(139, 92, 246, 0.55)); }
+    }
+    .logo-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+    #splash-screen {
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #splash-screen.splash-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased">
+
+  <!-- =====================================================================
+       1. SPLASH / LOADSCREEN
+       ===================================================================== -->
+  <div id="splash-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center px-6"
+       style="background: radial-gradient(circle at 50% 42%, #1d1630 0%, #0d0b14 70%);">
+    <div class="flex flex-col items-center text-center max-w-xs w-full">
+      <img src="./assets/icon.jpg"
+           alt="Kronika 5e Logo"
+           class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border border-gold-400/50 logo-glow mb-5" />
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-wide text-gold-400 mb-1">Kronika 5e</h1>
+      <p class="text-[11px] uppercase tracking-[0.22em] text-purple-200/70 mb-7">D&amp;D AI RPG Engine</p>
+
+      <!-- Progress Bar -->
+      <div class="w-full h-2 rounded-full bg-white/10 border border-gold-400/20 overflow-hidden mb-2.5">
+        <div id="splash-bar" class="h-full rounded-full transition-all duration-300 ease-out"
+             style="width: 8%; background: linear-gradient(90deg, #8b5cf6 0%, #f5c451 100%);"></div>
+      </div>
+      <div id="splash-text" class="text-[11px] text-purple-100/75 font-mono text-center min-h-[18px]">
+        Menginisialisasi Kronika 5e Engine...
+      </div>
+      <div id="splash-pct" class="text-[10px] text-gold-400/80 font-mono mt-1">8%</div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       TOP HEADER (Shared across Home, Creation, and Active Game)
+       ===================================================================== -->
+  <header class="glass-panel sticky top-0 z-40 border-b border-theme">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand / Home Link -->
+      <button id="btn-go-home" class="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90 transition">
+        <img src="./assets/icon.jpg"
+             alt="Kronika 5e"
+             class="w-9 h-9 rounded-lg object-cover border border-theme shrink-0" />
+        <div class="min-w-0 leading-tight">
+          <div class="font-display font-bold text-sm sm:text-base tracking-wide truncate text-theme-accent">Kronika 5e</div>
+          <div class="text-[10px] sm:text-[11px] text-theme-muted truncate" id="header-subtitle">MNO-Style D&amp;D AI RPG Engine</div>
+        </div>
+      </button>
+
+      <!-- Desktop Game Nav (Visible only in Game mode) -->
+      <nav class="hidden lg:flex items-center gap-1 bg-black/10 dark:bg-white/5 p-1 rounded-xl border border-theme" id="desktop-nav">
+        <button data-tab="story" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-medium transition"></button>
+        <button data-tab="sheet" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-medium transition"></button>
+        <button data-tab="spells" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-medium transition"></button>
+        <button data-tab="battle" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-medium transition relative"></button>
+        <button data-tab="world" class="nav-tab px-3 py-1.5 rounded-lg text-xs font-medium transition"></button>
+      </nav>
+
+      <!-- Utility Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-home-icon" class="card-flat px-2.5 h-9 rounded-lg text-xs font-semibold flex items-center gap-1 hover:opacity-90 transition" title="Halaman Awal / Save Slots">
+          <span>🏠</span>
+          <span class="hidden sm:inline" id="lbl-home-btn">Beranda</span>
+        </button>
+        <button id="btn-dice-modal" class="card-flat px-2.5 h-9 rounded-lg text-xs font-semibold flex items-center gap-1 hover:opacity-90 transition" title="Dice Roller">
+          <span>🎲</span>
+        </button>
+        <button id="btn-lang" class="card-flat px-2.5 h-9 rounded-lg text-xs font-bold tracking-wide hover:opacity-90 transition">ID</button>
+        <button id="btn-theme" class="card-flat w-9 h-9 rounded-lg flex items-center justify-center text-sm hover:opacity-90 transition">☀️</button>
+        <button id="btn-settings-modal" class="card-flat w-9 h-9 rounded-lg flex items-center justify-center text-sm hover:opacity-90 transition">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. HOME SCREEN (HALAMAN AWAL: SAVE CARDS + [+] + DLC STUDIO)
+       ===================================================================== -->
+  <section id="screen-home" class="hidden max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-6 pb-16">
+    <!-- Hero Strip -->
+    <div class="relative rounded-3xl overflow-hidden border border-theme mb-6 h-44 sm:h-56">
+      <img src="./assets/banner.jpg"
+           alt="Kronika 5e Banner"
+           class="w-full h-full object-cover object-center" />
+      <div class="absolute inset-0 bg-gradient-to-t from-[#0d0b14]/95 via-[#0d0b14]/55 to-transparent flex flex-col justify-end p-5 sm:p-7">
+        <div class="flex items-end justify-between gap-3 flex-wrap">
+          <div>
+            <span class="inline-block text-[10px] uppercase tracking-[0.2em] text-gold-400 font-bold mb-1" id="home-badge">MNO ENGINE · D&amp;D 5e SRD</span>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold text-white leading-tight" id="home-hero-title">Pilih Petualanganmu</h1>
+            <p class="text-xs sm:text-sm text-gray-200/85 max-w-xl mt-1" id="home-hero-sub">Lanjutkan Save Game yang tersimpan, buat karakter baru, atau pasang DLC cerita, item, dan monster kustom.</p>
+          </div>
+          <button id="btn-home-new-hero" class="accent-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-lg transition">
+            + <span id="lbl-home-new">Cerita Baru</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVE GAME CARDS -->
+    <div class="mb-7">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-display text-lg sm:text-xl font-bold flex items-center gap-2">
+          <span>💾</span> <span id="lbl-saves-section">Save Game &amp; Petualangan</span>
+        </h2>
+        <span class="text-xs text-theme-muted font-mono" id="saves-count-label">0 Save</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5" id="save-cards-grid"></div>
+    </div>
+
+    <!-- DLC / CONTENT PACKS SECTION -->
+    <div class="glass-panel rounded-3xl p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-theme">
+        <div>
+          <h2 class="font-display text-lg sm:text-xl font-bold text-arcane-400 flex items-center gap-2">
+            <span>🧩</span> <span id="lbl-dlc-section">DLC &amp; Ekspansi Konten</span>
+          </h2>
+          <p class="text-xs text-theme-muted mt-0.5" id="lbl-dlc-sub">Tambahkan Dunia/Cerita, Item, dan Monster baru dengan format JSON yang langsung terbaca engine.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-open-dlc-studio" class="arcane-btn px-3 py-2 rounded-xl text-xs font-semibold">+ <span id="lbl-create-dlc">Buat DLC</span></button>
+          <button id="btn-dl-dlc-template" class="card-flat px-3 py-2 rounded-xl text-xs font-semibold hover:border-gold-400 transition">📄 <span id="lbl-dl-template">Unduh Template</span></button>
+          <label class="card-flat px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer hover:border-gold-400 transition">
+            ⬆ <span id="lbl-imp-dlc">Impor DLC</span>
+            <input id="inp-import-dlc" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="dlc-cards-grid"></div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       3. CHARACTER CREATION PAGE (PEMBUATAN KARAKTER LENGKAP)
+       ===================================================================== -->
+  <section id="screen-create" class="hidden max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6 pb-16">
+    <div class="glass-panel rounded-3xl p-4 sm:p-6 anim-in">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-theme">
+        <div>
+          <span class="text-[10px] uppercase tracking-widest text-theme-accent font-bold" id="cc-badge">Pembuatan Karakter D&amp;D 5e</span>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" id="cc-title">Tempa Pahlawan Baru</h2>
+        </div>
+        <button id="btn-cc-cancel" class="card-flat px-3 py-1.5 rounded-xl text-xs font-semibold">← <span id="lbl-cc-back">Kembali</span></button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Form Column -->
+        <div class="lg:col-span-8 space-y-5">
+          <!-- Step 1: Pilih Dunia / Story (Termasuk DLC) -->
+          <div class="card-flat rounded-2xl p-4">
+            <h3 class="font-display font-bold text-sm mb-2.5 text-theme-accent" id="cc-s1">1. Pilih Dunia / Cerita</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="cc-world-grid"></div>
+          </div>
+
+          <!-- Step 2: Identitas, Ras, Kelas, Latar Belakang -->
+          <div class="card-flat rounded-2xl p-4 space-y-3">
+            <h3 class="font-display font-bold text-sm text-theme-accent" id="cc-s2">2. Identitas &amp; Asal-Usul</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-name">Nama Karakter</label>
+                <input id="cc-name" type="text" value="Aldrin" placeholder="Masukkan nama pahlawan..."
+                       class="w-full card-flat rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold-400/50" />
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-align">Alignment</label>
+                <select id="cc-align" class="w-full card-flat rounded-xl px-3 py-2 text-sm focus:outline-none">
+                  <option>Lawful Good</option><option selected>Neutral Good</option><option>Chaotic Good</option>
+                  <option>Lawful Neutral</option><option>True Neutral</option><option>Chaotic Neutral</option>
+                  <option>Lawful Evil</option><option>Neutral Evil</option><option>Chaotic Evil</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-race">Ras (Race)</label>
+                <select id="cc-race" class="w-full card-flat rounded-xl px-3 py-2 text-sm focus:outline-none"></select>
+                <div class="text-[10px] text-theme-accent mt-1" id="cc-race-info"></div>
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-class">Kelas (Class)</label>
+                <select id="cc-class" class="w-full card-flat rounded-xl px-3 py-2 text-sm focus:outline-none"></select>
+                <div class="text-[10px] text-arcane-400 mt-1" id="cc-class-info"></div>
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-bg">Latar Belakang</label>
+                <select id="cc-bg" class="w-full card-flat rounded-xl px-3 py-2 text-sm focus:outline-none"></select>
+                <div class="text-[10px] text-theme-muted mt-1" id="cc-bg-info"></div>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="cc-lbl-bio">Catatan / Ciri Khas (Opsional)</label>
+              <input id="cc-bio" type="text" placeholder="mis. Rambut perak, bekas luka di pipi kiri, membawa liontin keluarga..."
+                     class="w-full card-flat rounded-xl px-3 py-2 text-xs focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Step 3: Ability Scores -->
+          <div class="card-flat rounded-2xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="font-display font-bold text-sm text-theme-accent" id="cc-s3">3. Ability Scores (Dasar + Bonus Ras)</h3>
+              <div class="flex gap-1.5">
+                <button type="button" id="btn-cc-std" class="card-flat px-2.5 py-1 rounded-lg text-[11px] font-semibold hover:border-gold-400">Standard Array</button>
+                <button type="button" id="btn-cc-roll" class="arcane-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold">🎲 Roll 4d6</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" id="cc-stats-grid"></div>
+          </div>
+
+          <!-- Step 4: Pilih Skill Proficiencies -->
+          <div class="card-flat rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="font-display font-bold text-sm text-theme-accent" id="cc-s4">4. Pilih Keahlian (Proficiency)</h3>
+              <span class="text-[11px] font-mono text-theme-muted" id="cc-skill-count">0 dipilih</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5" id="cc-skills-grid"></div>
+          </div>
+        </div>
+
+        <!-- Sticky Preview Column -->
+        <aside class="lg:col-span-4">
+          <div class="card-flat rounded-2xl p-4 sticky top-20 space-y-4">
+            <div class="text-center pb-3 border-b border-theme">
+              <div class="w-16 h-16 mx-auto rounded-2xl bg-accent-soft border border-theme flex items-center justify-center text-3xl mb-2" id="cc-prev-icon">🛡️</div>
+              <div class="font-display text-xl font-bold text-theme-accent" id="cc-prev-name">Aldrin</div>
+              <div class="text-xs text-theme-secondary" id="cc-prev-sub">Human Fighter · Soldier</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-center text-xs">
+              <div class="glass-panel rounded-xl p-2">
+                <div class="text-[10px] text-theme-muted">Starting HP</div>
+                <div class="text-xl font-mono font-bold text-rose-500" id="cc-prev-hp">12</div>
+              </div>
+              <div class="glass-panel rounded-xl p-2">
+                <div class="text-[10px] text-theme-muted">Armor Class</div>
+                <div class="text-xl font-mono font-bold text-theme-accent" id="cc-prev-ac">16</div>
+              </div>
+              <div class="glass-panel rounded-xl p-2">
+                <div class="text-[10px] text-theme-muted">Initiative</div>
+                <div class="text-xl font-mono font-bold" id="cc-prev-init">+2</div>
+              </div>
+              <div class="glass-panel rounded-xl p-2">
+                <div class="text-[10px] text-theme-muted">Speed</div>
+                <div class="text-xl font-mono font-bold" id="cc-prev-spd">30 ft</div>
+              </div>
+            </div>
+            <div class="text-xs space-y-1">
+              <div class="text-[10px] uppercase tracking-wider text-theme-muted font-semibold" id="cc-lbl-kit">Perlengkapan Awal</div>
+              <div id="cc-prev-kit" class="text-[11px] text-theme-secondary leading-relaxed"></div>
+            </div>
+            <button id="btn-cc-finish" class="accent-btn w-full py-3 rounded-xl text-sm shadow-lg transition">
+              ⚔️ <span id="lbl-cc-start">Mulai Petualangan</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       4. MAIN GAME ENGINE CONTAINER
+       ===================================================================== -->
+  <main id="screen-game" class="hidden max-w-7xl mx-auto px-3 sm:px-5 pt-3 sm:pt-4 safe-bottom">
+
+    <!-- COMPACT STATUS BAR -->
+    <section class="glass-panel rounded-2xl p-2.5 sm:p-3 mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-accent-soft border border-theme flex items-center justify-center font-display font-bold text-theme-accent shrink-0" id="hud-lvl">1</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-semibold text-sm truncate" id="hud-name">Aldrin</span>
+            <span class="text-[11px] px-1.5 py-0.5 rounded bg-accent-soft text-theme-accent font-medium" id="hud-class-race">Human Fighter</span>
+          </div>
+          <div class="text-[11px] text-theme-muted flex items-center gap-2 flex-wrap">
+            <span id="hud-loc">📍 Kedai Naga Bara</span>
+            <span id="hud-time">🌙 Malam</span>
+            <span id="hud-gm-badge" class="px-1.5 py-0.2 rounded-full border border-theme text-[10px]">GM Lokal</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div class="flex items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-rose-500">HP</span>
+          <div class="w-20 sm:w-28 h-2.5 bg-black/20 dark:bg-white/10 rounded-full overflow-hidden">
+            <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300" style="width:100%"></div>
+          </div>
+          <span class="text-xs font-mono font-bold" id="hud-hp-text">12/12</span>
+        </div>
+        <div class="card-flat px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1">
+          <span>🛡️</span><span class="text-theme-muted">AC</span> <span class="font-mono font-bold" id="hud-ac">16</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-theme-accent">XP</span>
+          <span class="text-xs font-mono" id="hud-xp">0/300</span>
+        </div>
+        <div class="card-flat px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1">
+          <span>🪙</span><span class="font-mono font-bold" id="hud-gp">25</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: STORY / GAME MASTER -->
+    <div id="view-story" class="tab-view">
+      <div class="relative rounded-2xl overflow-hidden border border-theme mb-3 sm:mb-4 h-36 sm:h-44">
+        <img src="./assets/banner.jpg"
+             alt="Tavern RPG Map"
+             class="w-full h-full object-cover object-center" />
+        <div class="absolute inset-0 bg-gradient-to-t from-[#0d0b14]/95 via-[#0d0b14]/50 to-transparent flex flex-col justify-end p-4">
+          <div class="flex items-end justify-between gap-2 flex-wrap">
+            <div>
+              <div class="text-[10px] uppercase tracking-widest text-gold-400 font-semibold" id="banner-world-tag">DUNIA AKTIF</div>
+              <h1 class="font-display text-lg sm:text-2xl font-bold text-white leading-tight" id="banner-world-name">Kerajaan Aethelgard</h1>
+              <p class="text-xs text-gray-200/90 max-w-xl line-clamp-2" id="banner-quest"></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-start-quick-battle" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition">⚔️ <span id="lbl-quick-fight">Tempur</span></button>
+              <button id="btn-short-rest" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white backdrop-blur transition">🏕️ <span id="lbl-rest">Istirahat</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 flex flex-col gap-3">
+          <div class="glass-panel rounded-2xl p-3 sm:p-4 flex flex-col min-h-[420px] max-h-[65vh] lg:max-h-[540px]">
+            <div class="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-theme">
+              <div class="flex items-center gap-2">
+                <span class="text-sm">📜</span>
+                <h2 class="font-display font-bold text-sm sm:text-base" id="lbl-story-title">Kronik Game Master</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-accent-soft text-theme-accent font-mono" id="turn-counter">Turn 1</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="btn-toggle-thoughts" class="card-flat px-2 py-1 rounded-lg text-[11px] font-medium hover:opacity-80 transition">💭 <span id="lbl-thoughts-toggle">Batin NPC</span></button>
+                <button id="btn-regen-turn" class="card-flat px-2 py-1 rounded-lg text-[11px] font-medium hover:opacity-80 transition" title="Regenerate">↻</button>
+                <button id="btn-undo-turn" class="card-flat px-2 py-1 rounded-lg text-[11px] font-medium hover:opacity-80 transition" title="Undo">↩</button>
+              </div>
+            </div>
+            <div id="story-log" class="flex-1 overflow-y-auto scroll-thin space-y-3 pr-1"></div>
+            <div class="pt-2.5 mt-2 border-t border-theme">
+              <div class="flex items-center gap-1.5 overflow-x-auto scroll-thin pb-2" id="quick-actions"></div>
+              <form id="story-form" class="flex items-end gap-2">
+                <textarea id="story-input" rows="2" class="flex-1 rounded-xl px-3 py-2 text-sm card-flat focus:outline-none focus:ring-2 focus:ring-gold-500/60 resize-none"></textarea>
+                <button type="submit" class="accent-btn tap-target px-4 rounded-xl text-sm flex items-center justify-center shrink-0 transition">➤</button>
+              </form>
+              <div class="flex items-center justify-between text-[10px] text-theme-muted mt-1.5 px-1">
+                <span id="lore-trigger-indicator">Lorebook siap memindai kata kunci...</span>
+                <span id="ctx-mini-meter">Ctx: ~0 / 8000 tok</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="lg:col-span-4 flex flex-col gap-3">
+          <div class="glass-panel rounded-2xl p-3.5">
+            <h3 class="font-display font-bold text-sm mb-2.5 flex items-center gap-1.5"><span>🧭</span> <span id="lbl-tracker-card">Tracker Petualangan</span></h3>
+            <div class="space-y-2 text-xs" id="sidebar-trackers"></div>
+          </div>
+          <div class="glass-panel rounded-2xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-display font-bold text-sm flex items-center gap-1.5"><span>👥</span> <span id="lbl-npc-scene">NPC di Sekitar</span></h3>
+              <button data-goto="world" class="text-[11px] text-theme-accent hover:underline" id="lbl-see-all-npc">Semua →</button>
+            </div>
+            <div class="space-y-2" id="sidebar-npcs"></div>
+          </div>
+          <div class="glass-panel rounded-2xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-display font-bold text-sm flex items-center gap-1.5"><span>🧠</span> <span id="lbl-ctx-budget">Budget Konteks</span></h3>
+              <span class="text-[10px] font-mono text-theme-muted" id="sidebar-ctx-label">0 / 8000</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-black/20 dark:bg-white/10 overflow-hidden flex" id="sidebar-ctx-bar"></div>
+            <div class="flex flex-wrap gap-2 mt-2 text-[10px] text-theme-muted" id="sidebar-ctx-legend"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- TAB 2: CHARACTER SHEET D&D 5e -->
+    <div id="view-sheet" class="tab-view hidden">
+      <div class="glass-panel rounded-2xl p-4 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-theme">
+          <div>
+            <h2 class="font-display text-lg sm:text-xl font-bold text-theme-accent" id="lbl-sheet-title">Lembar Karakter D&amp;D 5e</h2>
+            <p class="text-xs text-theme-muted" id="lbl-sheet-sub"></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-roll-stats" class="card-flat px-3 py-1.5 rounded-xl text-xs font-semibold hover:opacity-85 transition">🎲 <span id="lbl-roll-4d6">Roll 4d6</span></button>
+            <button id="btn-long-rest" class="arcane-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition">🌙 <span id="lbl-long-rest">Long Rest</span></button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-4">
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="lbl-char-name">Nama</label>
+            <input id="inp-char-name" type="text" class="w-full card-flat rounded-lg px-2.5 py-1.5 text-sm font-semibold focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="lbl-char-race">Ras</label>
+            <select id="inp-char-race" class="w-full card-flat rounded-lg px-2 py-1.5 text-sm focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="lbl-char-class">Kelas</label>
+            <select id="inp-char-class" class="w-full card-flat rounded-lg px-2 py-1.5 text-sm focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="lbl-char-bg">Latar</label>
+            <select id="inp-char-bg" class="w-full card-flat rounded-lg px-2 py-1.5 text-sm focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1" id="lbl-char-align">Alignment</label>
+            <select id="inp-char-align" class="w-full card-flat rounded-lg px-2 py-1.5 text-sm focus:outline-none">
+              <option>Lawful Good</option><option>Neutral Good</option><option>Chaotic Good</option>
+              <option>Lawful Neutral</option><option>True Neutral</option><option>Chaotic Neutral</option>
+              <option>Lawful Evil</option><option>Neutral Evil</option><option>Chaotic Evil</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-theme-muted mb-1">Level / XP</label>
+            <div class="card-flat rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold flex items-center justify-between">
+              <span id="sheet-lvl-val">Lv 1</span>
+              <span class="text-[11px] text-theme-accent" id="sheet-xp-val">0/300</span>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5">
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Armor Class</div>
+            <div class="text-2xl font-display font-bold text-theme-accent" id="sheet-ac">16</div>
+            <div class="text-[10px] text-theme-muted">Auto</div>
+          </div>
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Initiative</div>
+            <button id="btn-roll-init-sheet" class="text-2xl font-display font-bold hover:text-theme-accent transition">+2</button>
+            <div class="text-[10px] text-theme-muted" id="lbl-tap-roll">Ketuk roll</div>
+          </div>
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Prof. Bonus</div>
+            <div class="text-2xl font-display font-bold text-arcane-400" id="sheet-prof">+2</div>
+            <div class="text-[10px] text-theme-muted">Auto Level</div>
+          </div>
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Speed</div>
+            <div class="text-2xl font-display font-bold" id="sheet-speed">30 ft</div>
+            <div class="text-[10px] text-theme-muted" id="lbl-per-turn">Per giliran</div>
+          </div>
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Hit Points</div>
+            <div class="flex items-center justify-center gap-1 mt-0.5">
+              <button id="btn-hp-minus" class="w-6 h-6 rounded bg-rose-500/20 text-rose-500 font-bold text-xs">-</button>
+              <span class="text-lg font-mono font-bold" id="sheet-hp">12/12</span>
+              <button id="btn-hp-plus" class="w-6 h-6 rounded bg-emerald-500/20 text-emerald-500 font-bold text-xs">+</button>
+            </div>
+            <div class="text-[10px] text-theme-muted" id="sheet-hitdice">HD: 1/1</div>
+          </div>
+          <div class="card-flat rounded-xl p-2.5 text-center">
+            <div class="text-[10px] text-theme-muted uppercase">Spell DC / Atk</div>
+            <div class="text-xl font-display font-bold text-arcane-400" id="sheet-spelldc">12 / +4</div>
+            <div class="text-[10px] text-theme-muted" id="sheet-spellstat">INT</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5" id="ability-grid"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-4 space-y-4">
+            <div class="card-flat rounded-xl p-3.5">
+              <h3 class="font-display font-bold text-sm mb-2.5" id="lbl-saves-title">Saving Throws</h3>
+              <div class="space-y-1.5" id="saves-list"></div>
+            </div>
+            <div class="card-flat rounded-xl p-3.5">
+              <h3 class="font-display font-bold text-sm mb-2.5" id="lbl-death-saves">Death Saves</h3>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="text-emerald-500 font-semibold" id="lbl-ds-ok">Sukses</span>
+                <div class="flex gap-2" id="ds-successes"></div>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-rose-500 font-semibold" id="lbl-ds-fail">Gagal</span>
+                <div class="flex gap-2" id="ds-failures"></div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-8">
+            <div class="card-flat rounded-xl p-3.5">
+              <div class="flex items-center justify-between mb-2.5 flex-wrap gap-1">
+                <h3 class="font-display font-bold text-sm" id="lbl-skills-title">18 Keahlian (Skills) D&amp;D 5e</h3>
+                <span class="text-[10px] text-theme-muted" id="lbl-skills-hint"></span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5" id="skills-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: SPELLS & INVENTORY -->
+    <div id="view-spells" class="tab-view hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-theme">
+            <div>
+              <h2 class="font-display text-lg font-bold text-arcane-400" id="lbl-spellbook-title">Buku Sihir (Spellbook 5e)</h2>
+              <p class="text-[11px] text-theme-muted" id="spellbook-meta"></p>
+            </div>
+            <button id="btn-restore-slots" class="card-flat px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">↻ <span id="lbl-refill-slots">Pulih Slot</span></button>
+          </div>
+          <div class="flex flex-wrap gap-2 mb-3" id="spell-slots-bar"></div>
+          <div class="flex gap-1.5 mb-3 overflow-x-auto scroll-thin" id="spell-filter-bar">
+            <button data-slvl="all" class="slvl-btn card-flat px-2.5 py-1 rounded-lg text-xs font-semibold">All</button>
+            <button data-slvl="0" class="slvl-btn card-flat px-2.5 py-1 rounded-lg text-xs font-semibold">Cantrip</button>
+            <button data-slvl="1" class="slvl-btn card-flat px-2.5 py-1 rounded-lg text-xs font-semibold">Lv 1</button>
+            <button data-slvl="2" class="slvl-btn card-flat px-2.5 py-1 rounded-lg text-xs font-semibold">Lv 2</button>
+            <button data-slvl="3" class="slvl-btn card-flat px-2.5 py-1 rounded-lg text-xs font-semibold">Lv 3</button>
+          </div>
+          <div class="space-y-2 max-h-[480px] overflow-y-auto scroll-thin pr-1" id="spells-list"></div>
+        </div>
+
+        <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-theme">
+            <div>
+              <h2 class="font-display text-lg font-bold text-theme-accent" id="lbl-inv-title">Inventaris &amp; Perlengkapan</h2>
+              <p class="text-[11px] text-theme-muted" id="inv-weight-meta"></p>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs font-mono">
+              <span class="px-2 py-1 rounded card-flat">🪙 <span id="inv-gp">25</span> GP</span>
+              <span class="px-2 py-1 rounded card-flat">⚪ <span id="inv-sp">10</span> SP</span>
+            </div>
+          </div>
+          <div class="w-full h-2 rounded-full bg-black/20 dark:bg-white/10 overflow-hidden mb-3">
+            <div id="inv-weight-bar" class="h-full bg-gradient-to-r from-emerald-500 to-gold-400 transition-all" style="width:15%"></div>
+          </div>
+          <form id="add-item-form" class="grid grid-cols-12 gap-1.5 mb-3">
+            <input id="new-item-name" type="text" placeholder="Nama item..." required class="col-span-5 card-flat rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+            <select id="new-item-type" class="col-span-3 card-flat rounded-lg px-1.5 py-1.5 text-xs focus:outline-none">
+              <option value="weapon">Weapon</option><option value="armor">Armor</option>
+              <option value="shield">Shield</option><option value="potion">Potion</option>
+              <option value="gear">Gear</option><option value="quest">Quest</option>
+            </select>
+            <input id="new-item-val" type="text" placeholder="1d8 / 16" class="col-span-2 card-flat rounded-lg px-1.5 py-1.5 text-xs focus:outline-none" />
+            <button type="submit" class="col-span-2 accent-btn rounded-lg text-xs font-bold">+</button>
+          </form>
+          <!-- DLC Items Quick-Claim Bar -->
+          <div id="dlc-items-drawer" class="hidden mb-3 p-2.5 rounded-xl bg-arcane-500/10 border border-arcane-400/30">
+            <div class="text-[10px] font-bold text-arcane-400 mb-1.5 uppercase tracking-wider">🧩 Item dari DLC Aktif (Klik untuk ambil)</div>
+            <div class="flex flex-wrap gap-1.5" id="dlc-items-pills"></div>
+          </div>
+          <div class="space-y-2 max-h-[420px] overflow-y-auto scroll-thin pr-1" id="inventory-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: TURN-BASED BATTLE 5e -->
+    <div id="view-battle" class="tab-view hidden">
+      <div class="glass-panel rounded-2xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-theme">
+          <div>
+            <h2 class="font-display text-lg sm:text-xl font-bold text-rose-500 flex items-center gap-2"><span>⚔️</span> <span id="lbl-battle-title">Arena Pertempuran D&amp;D 5e</span></h2>
+            <p class="text-xs text-theme-muted" id="lbl-battle-sub"></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="encounter-select" class="card-flat rounded-xl px-2.5 py-1.5 text-xs font-semibold focus:outline-none max-w-[220px]"></select>
+            <button id="btn-start-encounter" class="accent-btn px-3 py-1.5 rounded-xl text-xs">Mulai</button>
+          </div>
+        </div>
+        <div id="battle-arena-empty" class="text-center py-10">
+          <div class="text-4xl mb-2">🛡️</div>
+          <p class="text-sm font-semibold mb-1" id="lbl-no-battle"></p>
+          <p class="text-xs text-theme-muted mb-4" id="lbl-no-battle-sub"></p>
+          <button id="btn-random-encounter" class="arcane-btn px-4 py-2 rounded-xl text-xs font-semibold">🎲 <span id="lbl-rand-enc">Encounter Acak</span></button>
+        </div>
+        <div id="battle-arena-active" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold uppercase tracking-wider text-theme-muted"><span id="lbl-round-label">Ronde</span> <span id="battle-round" class="text-theme-accent font-mono">1</span></div>
+              <div class="flex items-center gap-1.5 text-[10px]" id="action-economy-pips"></div>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto scroll-thin pb-1" id="init-queue"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="combatants-grid"></div>
+            <div class="card-flat rounded-xl p-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-theme-muted mb-2" id="lbl-your-actions">Aksi Giliranmu</div>
+              <div class="flex flex-wrap gap-2" id="battle-actions-bar"></div>
+            </div>
+          </div>
+          <div class="lg:col-span-5 flex flex-col">
+            <div class="card-flat rounded-xl p-3 flex-1 flex flex-col max-h-[420px]">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-theme-muted" id="lbl-battle-log-title">Log Pertempuran</h3>
+                <button id="btn-flee-battle" class="text-[11px] text-rose-500 hover:underline font-semibold">🏃 <span id="lbl-flee">Kabur</span></button>
+              </div>
+              <div id="battle-log" class="flex-1 overflow-y-auto scroll-thin space-y-1.5 text-xs pr-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: WORLD / MAP / NPC / LOREBOOK / MEMORY -->
+    <div id="view-world" class="tab-view hidden">
+      <div class="space-y-4">
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-display text-lg font-bold text-theme-accent" id="lbl-world-hub">Dunia, Peta, NPC &amp; Lorebook</h2>
+              <p class="text-xs text-theme-muted" id="lbl-world-sub"></p>
+            </div>
+            <button id="btn-open-dlc-from-world" class="arcane-btn px-3 py-1.5 rounded-xl text-xs font-semibold">+ DLC Studio</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" id="world-cards-grid"></div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+            <h3 class="font-display font-bold text-base mb-2.5 flex items-center gap-1.5"><span>🗺️</span> <span id="lbl-map-title">Peta Lokasi Interaktif</span></h3>
+            <div class="space-y-2" id="map-nodes-list"></div>
+          </div>
+          <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+            <h3 class="font-display font-bold text-base mb-2.5 flex items-center gap-1.5"><span>👥</span> <span id="lbl-npc-roster">Daftar NPC</span></h3>
+            <div class="space-y-2 max-h-[340px] overflow-y-auto scroll-thin pr-1" id="npc-roster-list"></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+            <h3 class="font-display font-bold text-base mb-2 flex items-center gap-1.5"><span>📖</span> <span id="lbl-lore-title">Lorebook (Pemicu Kata Kunci)</span></h3>
+            <form id="add-lore-form" class="grid grid-cols-12 gap-1.5 mb-3">
+              <input id="lore-keys" type="text" placeholder="Keyword: naga, aethelgard" required class="col-span-5 card-flat rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+              <input id="lore-text" type="text" placeholder="Isi lore..." required class="col-span-5 card-flat rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+              <button type="submit" class="col-span-2 accent-btn rounded-lg text-xs font-bold">+</button>
+            </form>
+            <div class="space-y-2 max-h-[260px] overflow-y-auto scroll-thin pr-1" id="lorebook-list"></div>
+          </div>
+          <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+            <h3 class="font-display font-bold text-base mb-2 flex items-center gap-1.5"><span>🧠</span> <span id="lbl-mem-title">Memori GM (Auto &amp; Manual)</span></h3>
+            <form id="add-mem-form" class="flex gap-1.5 mb-3">
+              <input id="mem-input" type="text" placeholder="Catat fakta penting / misi..." required class="flex-1 card-flat rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+              <button type="submit" class="arcane-btn px-3 rounded-lg text-xs font-bold">+</button>
+            </form>
+            <div class="space-y-2 max-h-[260px] overflow-y-auto scroll-thin pr-1" id="memory-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- MOBILE BOTTOM NAV (Only visible when inside Game mode) -->
+  <nav id="mobile-nav-wrap" class="hidden lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-panel border-t border-theme px-1 pb-[env(safe-area-inset-bottom,0px)]">
+    <div class="grid grid-cols-5 h-16" id="mobile-nav">
+      <button data-tab="story" class="mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition"></button>
+      <button data-tab="sheet" class="mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition"></button>
+      <button data-tab="spells" class="mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition"></button>
+      <button data-tab="battle" class="mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition relative"></button>
+      <button data-tab="world" class="mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition"></button>
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       MODALS
+       ===================================================================== -->
+  <!-- DLC STUDIO MODAL -->
+  <div id="modal-dlc" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 p-3 sm:p-5 overflow-y-auto">
+    <div class="glass-panel rounded-2xl w-full max-w-2xl p-4 sm:p-5 anim-in my-auto">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-theme">
+        <div>
+          <h3 class="font-display font-bold text-base sm:text-lg text-arcane-400">🧩 DLC Studio — Ekspansi Konten</h3>
+          <p class="text-[11px] text-theme-muted">Buat paket DLC berisi Story/Dunia, Item, dan Monster baru. Format JSON kompatibel penuh dengan engine.</p>
+        </div>
+        <button data-close="modal-dlc" class="w-8 h-8 rounded-lg card-flat font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3 text-xs">
+        <input id="dlc-meta-name" type="text" placeholder="Nama Paket DLC (mis. Ekspansi Lembah Naga)" class="card-flat rounded-xl px-3 py-2 font-semibold focus:outline-none" />
+        <input id="dlc-meta-author" type="text" placeholder="Nama Pembuat (Author)" class="card-flat rounded-xl px-3 py-2 focus:outline-none" />
+      </div>
+
+      <!-- DLC Sub-Tabs -->
+      <div class="flex gap-1.5 mb-3 text-xs">
+        <button type="button" data-dlctab="story" class="dlc-subtab px-3 py-1.5 rounded-lg card-flat font-semibold border-arcane-400 text-arcane-400">📜 Story / Dunia</button>
+        <button type="button" data-dlctab="item" class="dlc-subtab px-3 py-1.5 rounded-lg card-flat font-semibold">🗡️ Item</button>
+        <button type="button" data-dlctab="monster" class="dlc-subtab px-3 py-1.5 rounded-lg card-flat font-semibold">👹 Monster</button>
+      </div>
+
+      <!-- Story Builder -->
+      <div id="dlc-pane-story" class="dlc-pane space-y-2 text-xs mb-3">
+        <input id="dlc-st-name" type="text" placeholder="Judul Dunia / Cerita Baru" class="w-full card-flat rounded-lg px-3 py-2" />
+        <input id="dlc-st-vibe" type="text" placeholder="Nuansa (mis. High Fantasy, Horor Gotik, Nusantara)" class="w-full card-flat rounded-lg px-3 py-2" />
+        <input id="dlc-st-quest" type="text" placeholder="Misi Utama" class="w-full card-flat rounded-lg px-3 py-2" />
+        <textarea id="dlc-st-intro" rows="2" placeholder="Paragraf pembuka cerita..." class="w-full card-flat rounded-lg px-3 py-2"></textarea>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="dlc-st-loc" type="text" placeholder="Lokasi Awal (mis. Gerbang Kota Tua)" class="card-flat rounded-lg px-3 py-2" />
+          <input id="dlc-st-npc" type="text" placeholder="NPC Utama (mis. Ksatria Raka)" class="card-flat rounded-lg px-3 py-2" />
+        </div>
+        <button type="button" id="btn-dlc-add-story" class="card-flat px-3 py-1.5 rounded-lg font-semibold hover:border-gold-400">+ Tambahkan Story ke Paket</button>
+      </div>
+
+      <!-- Item Builder -->
+      <div id="dlc-pane-item" class="dlc-pane hidden space-y-2 text-xs mb-3">
+        <div class="grid grid-cols-2 gap-2">
+          <input id="dlc-it-name" type="text" placeholder="Nama Item (mis. Keris Petir)" class="card-flat rounded-lg px-3 py-2" />
+          <select id="dlc-it-type" class="card-flat rounded-lg px-2 py-2">
+            <option value="weapon">Weapon</option><option value="armor">Armor</option>
+            <option value="shield">Shield</option><option value="potion">Potion</option>
+            <option value="gear">Gear</option><option value="quest">Quest</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="dlc-it-val" type="text" placeholder="Nilai (1d10 / 17 / 4d4+4)" class="card-flat rounded-lg px-3 py-2" />
+          <input id="dlc-it-stat" type="text" placeholder="Stat (STR/DEX)" class="card-flat rounded-lg px-3 py-2" />
+          <input id="dlc-it-wt" type="number" step="0.5" placeholder="Berat (lb)" class="card-flat rounded-lg px-3 py-2" />
+        </div>
+        <button type="button" id="btn-dlc-add-item" class="card-flat px-3 py-1.5 rounded-lg font-semibold hover:border-gold-400">+ Tambahkan Item ke Paket</button>
+      </div>
+
+      <!-- Monster Builder -->
+      <div id="dlc-pane-monster" class="dlc-pane hidden space-y-2 text-xs mb-3">
+        <div class="grid grid-cols-2 gap-2">
+          <input id="dlc-mo-name" type="text" placeholder="Nama Monster (mis. Buto Ijo Bayangan)" class="card-flat rounded-lg px-3 py-2" />
+          <input id="dlc-mo-cr" type="text" placeholder="CR (mis. 1, 2, 1/2)" class="card-flat rounded-lg px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          <input id="dlc-mo-hp" type="number" placeholder="HP (28)" class="card-flat rounded-lg px-2 py-2" />
+          <input id="dlc-mo-ac" type="number" placeholder="AC (14)" class="card-flat rounded-lg px-2 py-2" />
+          <input id="dlc-mo-atk" type="number" placeholder="Atk (+5)" class="card-flat rounded-lg px-2 py-2" />
+          <input id="dlc-mo-dmg" type="text" placeholder="1d10+3" class="card-flat rounded-lg px-2 py-2" />
+          <input id="dlc-mo-xp" type="number" placeholder="XP (200)" class="card-flat rounded-lg px-2 py-2" />
+          <input id="dlc-mo-gp" type="number" placeholder="GP (25)" class="card-flat rounded-lg px-2 py-2" />
+        </div>
+        <button type="button" id="btn-dlc-add-monster" class="card-flat px-3 py-1.5 rounded-lg font-semibold hover:border-gold-400">+ Tambahkan Monster ke Paket</button>
+      </div>
+
+      <!-- Draft Preview -->
+      <div class="card-flat rounded-xl p-3 mb-4 text-xs">
+        <div class="font-bold mb-1">Isi Draft DLC Saat Ini:</div>
+        <div id="dlc-draft-summary" class="text-theme-muted font-mono text-[11px]">0 Story · 0 Item · 0 Monster</div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" id="btn-dlc-download-draft" class="card-flat px-3 py-2 rounded-xl text-xs font-semibold">⬇ Ekspor Draft .json</button>
+        <button type="button" id="btn-dlc-save-pack" class="accent-btn px-4 py-2 rounded-xl text-xs font-bold">✅ Pasang DLC ke Engine</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DICE ROLLER MODAL -->
+  <div id="modal-dice" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-sm p-4 anim-in">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display font-bold text-base text-theme-accent">🎲 Dadu Polihedral D&amp;D</h3>
+        <button data-close="modal-dice" class="w-8 h-8 rounded-lg card-flat font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-center gap-2 mb-3 text-xs">
+        <button data-adv="normal" class="adv-btn px-3 py-1 rounded-lg card-flat font-semibold border-gold-400">Normal</button>
+        <button data-adv="adv" class="adv-btn px-3 py-1 rounded-lg card-flat font-semibold text-emerald-500">Advantage</button>
+        <button data-adv="dis" class="adv-btn px-3 py-1 rounded-lg card-flat font-semibold text-rose-500">Disadvantage</button>
+      </div>
+      <div class="grid grid-cols-4 gap-2 mb-4">
+        <button data-die="4" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold hover:border-gold-400">d4</button>
+        <button data-die="6" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold hover:border-gold-400">d6</button>
+        <button data-die="8" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold hover:border-gold-400">d8</button>
+        <button data-die="10" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold hover:border-gold-400">d10</button>
+        <button data-die="12" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold hover:border-gold-400">d12</button>
+        <button data-die="20" class="die-roll-btn accent-btn py-3 rounded-xl font-mono font-bold">d20</button>
+        <button data-die="100" class="die-roll-btn card-flat py-3 rounded-xl font-mono font-bold col-span-2">d100</button>
+      </div>
+      <div class="card-flat rounded-xl p-4 text-center">
+        <div class="text-xs text-theme-muted" id="dice-result-detail">Ketuk dadu untuk melempar</div>
+        <div class="text-4xl font-display font-bold text-theme-accent mt-1" id="dice-result-num">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="modal-settings" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4 overflow-y-auto">
+    <div class="glass-panel rounded-2xl w-full max-w-lg p-5 anim-in my-auto">
+      <div class="flex items-center justify-between mb-3 pb-2 border-b border-theme">
+        <h3 class="font-display font-bold text-base text-theme-accent">⚙️ Pengaturan Engine &amp; Cadangan</h3>
+        <button data-close="modal-settings" class="w-8 h-8 rounded-lg card-flat font-bold">✕</button>
+      </div>
+      <div class="space-y-4 text-xs">
+        <div class="card-flat rounded-xl p-3 space-y-2">
+          <div class="font-bold text-sm">Mode Game Master (AI Engine)</div>
+          <select id="cfg-gm-mode" class="w-full card-flat rounded-lg px-2.5 py-2 text-xs focus:outline-none">
+            <option value="local">Offline Smart D&amp;D 5e GM (Bawaan — Tanpa API Key)</option>
+            <option value="openai">Live AI API (OpenAI / OpenRouter / Groq / Ollama)</option>
+          </select>
+          <div id="cfg-api-fields" class="hidden space-y-2 pt-1">
+            <input id="cfg-api-url" type="url" placeholder="https://api.openai.com/v1/chat/completions" class="w-full card-flat rounded-lg px-2.5 py-1.5 text-xs" />
+            <input id="cfg-api-model" type="text" placeholder="gpt-4o-mini / llama-3.1-8b-instant" class="w-full card-flat rounded-lg px-2.5 py-1.5 text-xs" />
+            <input id="cfg-api-key" type="password" placeholder="API Key (lokal di browser)" class="w-full card-flat rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-theme-muted">Context Budget Limit:</span>
+            <select id="cfg-ctx-limit" class="card-flat rounded-lg px-2 py-1 text-xs">
+              <option value="4000">4,000 tok</option>
+              <option value="8000">8,000 tok</option>
+              <option value="16000">16,000 tok</option>
+            </select>
+          </div>
+        </div>
+        <div class="card-flat rounded-xl p-3 space-y-2">
+          <div class="font-bold text-sm">Cadangan Save Slot (.json)</div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-export-save" class="accent-btn px-3 py-2 rounded-lg font-semibold">⬇ Ekspor Save Aktif</button>
+            <label class="card-flat px-3 py-2 rounded-lg font-semibold cursor-pointer hover:opacity-85">
+              ⬆ Impor Save (.json)
+              <input id="inp-import-json" type="file" accept=".json" class="hidden" />
+            </label>
+            <button id="btn-copy-prompt" class="arcane-btn px-3 py-2 rounded-lg font-semibold">📋 Salin Prompt GM</button>
+          </div>
+          <button id="btn-reset-all" class="text-rose-500 hover:underline font-semibold pt-1 block">🗑 Reset Semua Save &amp; DLC</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEVEL UP MODAL -->
+  <div id="modal-levelup" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+    <div class="glass-panel rounded-2xl w-full max-w-sm p-6 text-center anim-in border-gold-400">
+      <div class="text-5xl mb-2">✨</div>
+      <h3 class="font-display text-2xl font-bold text-theme-accent mb-1" id="lvlup-title">LEVEL UP!</h3>
+      <p class="text-sm mb-4" id="lvlup-body"></p>
+      <button data-close="modal-levelup" class="accent-btn w-full py-2.5 rounded-xl text-sm font-bold">Lanjutkan Petualangan</button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast-box" class="fixed top-16 right-4 z-[70] space-y-2 pointer-events-none max-w-xs w-full"></div>
+
+  <script>
+    // =========================================================================
+    // KRONIKA 5e v2 — DATABASE, MULTI-SAVE, CHARACTER CREATOR, & DLC ENGINE
+    // =========================================================================
+
+    const XP_TABLE = [0, 0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+
+    const CLASS_DATA = {
+      Fighter:  { hd: 10, saves: ['STR', 'CON'], spellStat: null,  icon: '⚔️', kit: [{ name: 'Longsword', type: 'weapon', val: '1d8', stat: 'STR', weight: 3, equipped: true }, { name: 'Chain Mail', type: 'armor', val: '16', armorType: 'heavy', weight: 55, equipped: true }, { name: 'Wooden Shield', type: 'shield', val: '+2', weight: 6, equipped: false }] },
+      Wizard:   { hd: 6,  saves: ['INT', 'WIS'], spellStat: 'INT', icon: '🔮', kit: [{ name: 'Quarterstaff', type: 'weapon', val: '1d6', stat: 'STR', weight: 4, equipped: true }, { name: 'Mage Robe', type: 'armor', val: '11', armorType: 'light', weight: 4, equipped: true }] },
+      Rogue:    { hd: 8,  saves: ['DEX', 'INT'], spellStat: null,  icon: '🗡️', kit: [{ name: 'Shortsword', type: 'weapon', val: '1d6', stat: 'DEX', weight: 2, equipped: true }, { name: 'Leather Armor', type: 'armor', val: '11', armorType: 'light', weight: 10, equipped: true }] },
+      Cleric:   { hd: 8,  saves: ['WIS', 'CHA'], spellStat: 'WIS', icon: '✨', kit: [{ name: 'Mace', type: 'weapon', val: '1d6', stat: 'STR', weight: 4, equipped: true }, { name: 'Scale Mail', type: 'armor', val: '14', armorType: 'medium', weight: 45, equipped: true }, { name: 'Shield', type: 'shield', val: '+2', weight: 6, equipped: true }] },
+      Ranger:   { hd: 10, saves: ['STR', 'DEX'], spellStat: 'WIS', icon: '🏹', kit: [{ name: 'Longbow', type: 'weapon', val: '1d8', stat: 'DEX', weight: 2, equipped: true }, { name: 'Leather Armor', type: 'armor', val: '11', armorType: 'light', weight: 10, equipped: true }] },
+      Paladin:  { hd: 10, saves: ['WIS', 'CHA'], spellStat: 'CHA', icon: '🛡️', kit: [{ name: 'Warhammer', type: 'weapon', val: '1d8', stat: 'STR', weight: 2, equipped: true }, { name: 'Chain Mail', type: 'armor', val: '16', armorType: 'heavy', weight: 55, equipped: true }, { name: 'Holy Shield', type: 'shield', val: '+2', weight: 6, equipped: true }] }
+    };
+
+    const RACE_DATA = {
+      Human:      { speed: 30, bonus: { STR: 1, DEX: 1, CON: 1, INT: 1, WIS: 1, CHA: 1 } },
+      Elf:        { speed: 30, bonus: { DEX: 2 } },
+      Dwarf:      { speed: 25, bonus: { CON: 2 } },
+      Halfling:   { speed: 25, bonus: { DEX: 2 } },
+      Tiefling:   { speed: 30, bonus: { CHA: 2, INT: 1 } },
+      Dragonborn: { speed: 30, bonus: { STR: 2, CHA: 1 } }
+    };
+
+    const BG_DATA = {
+      Soldier:   { skills: ['athletics', 'intimidation'], gp: 15 },
+      Sage:      { skills: ['arcana', 'history'], gp: 15 },
+      Criminal:  { skills: ['deception', 'stealth'], gp: 20 },
+      Acolyte:   { skills: ['insight', 'religion'], gp: 15 },
+      Outlander: { skills: ['athletics', 'survival'], gp: 12 },
+      Noble:     { skills: ['history', 'persuasion'], gp: 35 }
+    };
+
+    const SKILLS_5E = [
+      { id: 'acrobatics',    stat: 'DEX', id_name: 'Akrobatik',      en_name: 'Acrobatics' },
+      { id: 'animal',        stat: 'WIS', id_name: 'Pawang Hewan',   en_name: 'Animal Handling' },
+      { id: 'arcana',        stat: 'INT', id_name: 'Arkana (Sihir)', en_name: 'Arcana' },
+      { id: 'athletics',     stat: 'STR', id_name: 'Atletik',        en_name: 'Athletics' },
+      { id: 'deception',     stat: 'CHA', id_name: 'Tipu Muslihat',  en_name: 'Deception' },
+      { id: 'history',       stat: 'INT', id_name: 'Sejarah',        en_name: 'History' },
+      { id: 'insight',       stat: 'WIS', id_name: 'Wawasan',        en_name: 'Insight' },
+      { id: 'intimidation',  stat: 'CHA', id_name: 'Intimidasi',     en_name: 'Intimidation' },
+      { id: 'investigation', stat: 'INT', id_name: 'Investigasi',    en_name: 'Investigation' },
+      { id: 'medicine',      stat: 'WIS', id_name: 'Pengobatan',     en_name: 'Medicine' },
+      { id: 'nature',        stat: 'INT', id_name: 'Alam',           en_name: 'Nature' },
+      { id: 'perception',    stat: 'WIS', id_name: 'Persepsi',       en_name: 'Perception' },
+      { id: 'performance',   stat: 'CHA', id_name: 'Pertunjukan',    en_name: 'Performance' },
+      { id: 'persuasion',    stat: 'CHA', id_name: 'Persuasi',       en_name: 'Persuasion' },
+      { id: 'religion',      stat: 'INT', id_name: 'Agama',          en_name: 'Religion' },
+      { id: 'sleight',       stat: 'DEX', id_name: 'Tangan Cekatan', en_name: 'Sleight of Hand' },
+      { id: 'stealth',       stat: 'DEX', id_name: 'Mengendap',      en_name: 'Stealth' },
+      { id: 'survival',      stat: 'WIS', id_name: 'Bertahan Hidup', en_name: 'Survival' }
+    ];
+
+    const SPELLS_DB = [
+      { id: 'fire_bolt',      lvl: 0, name: 'Fire Bolt',      type: 'atk',  dice: '1d10', dmgType: 'Fire',     desc_id: 'Menembakkan api ke satu target dalam 120 ft.', desc_en: 'Hurls a mote of fire at a creature within 120 ft.' },
+      { id: 'sacred_flame',   lvl: 0, name: 'Sacred Flame',   type: 'save', dice: '1d8',  dmgType: 'Radiant',  desc_id: 'Cahaya suci turun ke target (DEX save).', desc_en: 'Flame-like radiance descends on a creature (DEX save).' },
+      { id: 'guidance',       lvl: 0, name: 'Guidance',       type: 'buff', dice: '1d4',  dmgType: 'Buff',     desc_id: 'Memberi +1d4 untuk satu ability check berikutnya.', desc_en: 'Grants +1d4 to one ability check.' },
+      { id: 'magic_missile',  lvl: 1, name: 'Magic Missile',  type: 'auto', dice: '3d4+3',dmgType: 'Force',    desc_id: '3 anak panah sihir yang selalu mengenai target.', desc_en: '3 glowing darts that automatically hit targets.' },
+      { id: 'cure_wounds',    lvl: 1, name: 'Cure Wounds',    type: 'heal', dice: '1d8',  dmgType: 'Heal',     desc_id: 'Memulihkan HP sebesar 1d8 + spell modifier.', desc_en: 'Restores 1d8 + spell mod hit points.' },
+      { id: 'healing_word',   lvl: 1, name: 'Healing Word',   type: 'heal', dice: '1d4',  dmgType: 'Heal',     desc_id: 'Bonus action: pulihkan HP 1d4 + spell mod.', desc_en: 'Bonus action: heal 1d4 + spell mod at range.' },
+      { id: 'guiding_bolt',   lvl: 1, name: 'Guiding Bolt',   type: 'atk',  dice: '4d6',  dmgType: 'Radiant',  desc_id: 'Kilatan cahaya suci 4d6 radiant.', desc_en: 'Flash of radiant light dealing 4d6 damage.' },
+      { id: 'shield',         lvl: 1, name: 'Shield',         type: 'buff', dice: '+5 AC',dmgType: 'Buff',     desc_id: 'Reaction: +5 AC hingga giliranmu berikutnya.', desc_en: 'Reaction: +5 AC until start of next turn.' },
+      { id: 'scorching_ray',  lvl: 2, name: 'Scorching Ray',  type: 'atk',  dice: '6d6',  dmgType: 'Fire',     desc_id: '3 sinar api membakar target (total 6d6 fire).', desc_en: '3 rays of fire dealing 2d6 each.' },
+      { id: 'misty_step',     lvl: 2, name: 'Misty Step',     type: 'buff', dice: '30 ft',dmgType: 'Teleport', desc_id: 'Bonus action: teleportasi 30 ft ke kabut perak.', desc_en: 'Bonus action: teleport 30 ft in silvery mist.' },
+      { id: 'fireball',       lvl: 3, name: 'Fireball',       type: 'save', dice: '8d6',  dmgType: 'Fire',     desc_id: 'Ledakan bola api raksasa (DEX save, 8d6 fire).', desc_en: 'Huge explosion of flame (DEX save, 8d6 fire).' }
+    ];
+
+    const BASE_ENCOUNTERS = {
+      goblin_ambush:  { name_id: 'Penyergapan Goblin', name_en: 'Goblin Ambush', cr: '1/2', enemies: [{ name: 'Goblin Skirmisher', hp: 7, maxHp: 7, ac: 13, atkBonus: 4, dmg: '1d6+2', dex: 14, xp: 50, gp: 6 }, { name: 'Goblin Archer', hp: 6, maxHp: 6, ac: 12, atkBonus: 4, dmg: '1d6+1', dex: 14, xp: 50, gp: 5 }] },
+      skeleton_crypt: { name_id: 'Penjaga Makam Skeleton', name_en: 'Skeleton Crypt', cr: '1', enemies: [{ name: 'Skeleton Warrior', hp: 13, maxHp: 13, ac: 13, atkBonus: 4, dmg: '1d6+2', dex: 14, xp: 100, gp: 10 }, { name: 'Skeleton Guard', hp: 13, maxHp: 13, ac: 13, atkBonus: 4, dmg: '1d6+2', dex: 12, xp: 100, gp: 8 }] },
+      bandit_gang:    { name_id: 'Gerombolan Bandit', name_en: 'Bandit Gang', cr: '1', enemies: [{ name: 'Bandit Captain', hp: 18, maxHp: 18, ac: 14, atkBonus: 4, dmg: '1d8+2', dex: 13, xp: 150, gp: 20 }, { name: 'Bandit Cutthroat', hp: 11, maxHp: 11, ac: 12, atkBonus: 3, dmg: '1d6+1', dex: 12, xp: 75, gp: 9 }] },
+      dire_wolf:      { name_id: 'Perburuan Dire Wolf', name_en: 'Dire Wolf Hunt', cr: '1', enemies: [{ name: 'Dire Wolf', hp: 24, maxHp: 24, ac: 14, atkBonus: 5, dmg: '2d4+3', dex: 15, xp: 200, gp: 12 }] },
+      cultist_ritual: { name_id: 'Ritual Kultis Bayangan', name_en: 'Shadow Cultists', cr: '2', enemies: [{ name: 'Shadow Acolyte', hp: 22, maxHp: 22, ac: 13, atkBonus: 4, dmg: '2d6+1', dex: 12, xp: 200, gp: 25 }, { name: 'Dark Zealot', hp: 14, maxHp: 14, ac: 12, atkBonus: 3, dmg: '1d6+2', dex: 13, xp: 100, gp: 12 }] },
+      young_dragon:   { name_id: 'Young Ember Drake', name_en: 'Young Ember Drake', cr: '3', enemies: [{ name: 'Young Ember Drake', hp: 48, maxHp: 48, ac: 16, atkBonus: 6, dmg: '2d8+3', dex: 14, xp: 450, gp: 95 }] }
+    };
+
+    const BUILTIN_WORLDS = [
+      {
+        id: 'aethelgard', name_id: 'Kerajaan Aethelgard', name_en: 'Kingdom of Aethelgard',
+        vibe_id: 'Dark Fantasy · Intrik & Reruntuhan Kuno', vibe_en: 'Dark Fantasy · Intrigue & Ancient Ruins',
+        quest_id: 'Selidiki sinyal kuno dari Reruntuhan Menara Bintang sebelum bulan purnama.',
+        quest_en: 'Investigate the ancient beacon at the Starfall Spire before the full moon.',
+        intro_id: 'Hujan tipis membasahi jendela Kedai Naga Bara. Di meja kayu berukir peta kuno, sebuah gulungan bersegel lilin ungu tergeletak bersama tiga dadu kuningan. Lyra, pengintai bertudung perak, menatapmu dengan waspada sementara Bara si pandai besi mengasah belati di sudut ruangan.',
+        intro_en: 'Soft rain streaks the windows of the Ember Dragon Inn. Upon an ancient carved map table lies a scroll sealed with violet wax alongside three brass dice. Lyra, a silver-cloaked scout, watches you warily while Bara the blacksmith sharpens a dagger near the hearth.',
+        locations: [
+          { id: 'inn', name_id: 'Kedai Naga Bara', name_en: 'Ember Dragon Inn', danger: 'Safe', desc_id: 'Tempat peristirahatan hangat penuh rumor dan petualang.', desc_en: 'A warm haven thick with rumors and mercenaries.', discovered: true },
+          { id: 'market', name_id: 'Pasar Kabut', name_en: 'Mist Market', danger: 'Low', desc_id: 'Pasar malam penjual ramuan, senjata, dan relik gelap.', desc_en: 'Night bazaar dealing in potions, steel, and odd relics.', discovered: true },
+          { id: 'woods', name_id: 'Hutan Berbisik', name_en: 'Whispering Woods', danger: 'Medium', desc_id: 'Jalur berbahaya yang dihuni Goblin dan serigala malam.', desc_en: 'Perilous woods haunted by Goblins and dire wolves.', discovered: false },
+          { id: 'spire', name_id: 'Reruntuhan Menara Bintang', name_en: 'Starfall Spire Ruins', danger: 'High', desc_id: 'Menara arkana yang memancarkan cahaya misterius.', desc_en: 'Arcane tower pulsing with forgotten celestial runes.', discovered: false }
+        ],
+        npcs: [
+          { id: 'lyra', name: 'Lyra Vance', role_id: 'Pengintai Perak', role_en: 'Silver Scout', loc: 'inn', disp: 15, color: 'text-violet-400', bio_id: 'Pengintai berpengalaman yang menyimpan peta jalur rahasia Menara Bintang.', bio_en: 'Veteran scout carrying a secret map to the Starfall Spire.', secret_id: 'Sebenarnya sedang menghindari buruan faksi Kultis Bayangan.', secret_en: 'Secretly fleeing hunters sent by the Shadow Cult.' },
+          { id: 'bara', name: 'Bara Ironhand', role_id: 'Pandai Besi', role_en: 'Blacksmith', loc: 'inn', disp: 30, color: 'text-amber-400', bio_id: 'Penjaga kedai sekaligus penjual senjata besi tempa.', bio_en: 'Innkeeper and veteran smith selling forged blades.', secret_id: 'Menyimpan satu pedang rune di bawah lantai dapur.', secret_en: 'Keeps a runed blade hidden beneath the hearth.' }
+        ],
+        lorebook: [
+          { id: 'l1', keys: 'aethelgard, kerajaan, kingdom', text_id: 'Kerajaan Aethelgard dipimpin oleh Dewan Perak setelah Raja terakhir menghilang di Menara Bintang.', text_en: 'Aethelgard is ruled by the Silver Council since the last king vanished at Starfall Spire.' },
+          { id: 'l2', keys: 'menara, spire, bintang, runa, rune', text_id: 'Reruntuhan Menara Bintang memancarkan energi sihir yang melemahkan batas dunia fana.', text_en: 'The Starfall Spire thins the veil between planes during a full moon.' }
+        ]
+      },
+      {
+        id: 'nusantara', name_id: 'Bayangan Nusantara', name_en: 'Shadows of Nusantara',
+        vibe_id: 'Fantasi Mitos · Kepulauan & Keris Pusaka', vibe_en: 'Mythic Fantasy · Archipelago & Sacred Keris',
+        quest_id: 'Temukan pecahan Keris Surya di Candi Kabut sebelum gerhana tiba.',
+        quest_en: 'Recover the shard of the Sun Keris at the Mist Temple before the eclipse.',
+        intro_id: 'Aroma kemenyan dan kopi tubruk menyatu di Pendopo Pelabuhan Karang. Di luar, obor kapal layar bergoyang di atas ombak gelap. Ki Wira menaruh peta lontar di hadapanmu sementara Ratna, pendekar panah bambu, menyandarkan busurnya.',
+        intro_en: 'Incense and spiced coffee drift through the Karang Harbor pavilion. Outside, ship torches sway over dark waves. Ki Wira unrolls a palm-leaf map as Ratna, a bamboo-bow ranger, rests her quiver nearby.',
+        locations: [
+          { id: 'harbor', name_id: 'Pelabuhan Karang', name_en: 'Karang Harbor', danger: 'Safe', desc_id: 'Pelabuhan perdagangan rempah, berita, dan pendekar.', desc_en: 'Trading port bustling with rumors and wanderers.', discovered: true },
+          { id: 'forest', name_id: 'Hutan Bambu Kabut', name_en: 'Misty Bamboo Grove', danger: 'Medium', desc_id: 'Jalur sunyi penuh bayangan dan perampok.', desc_en: 'Quiet grove stalked by bandits and spirits.', discovered: false },
+          { id: 'temple', name_id: 'Candi Kabut', name_en: 'Mist Temple', danger: 'High', desc_id: 'Candi tua penjaga segel Keris Surya.', desc_en: 'Ancient shrine guarding the Sun Keris seal.', discovered: false }
+        ],
+        npcs: [
+          { id: 'wira', name: 'Ki Wira', role_id: 'Tetua Pendopo', role_en: 'Pavilion Elder', loc: 'harbor', disp: 40, color: 'text-amber-400', bio_id: 'Penjaga kisah lama dan ahli sejarah keris.', bio_en: 'Keeper of old tales and sacred weapon lore.', secret_id: 'Pernah bertarung di Candi Kabut saat muda.', secret_en: 'Once fought inside the Mist Temple in his youth.' },
+          { id: 'ratna', name: 'Ratna Sari', role_id: 'Pemanah Rimba', role_en: 'Grove Ranger', loc: 'harbor', disp: 15, color: 'text-emerald-400', bio_id: 'Pendekar muda yang menguasai jejak di Hutan Bambu.', bio_en: 'Sharp-eyed ranger fluent in tracking the bamboo wilds.', secret_id: 'Adiknya hilang di dekat Candi Kabut bulan lalu.', secret_en: 'Her sibling vanished near the Mist Temple last month.' }
+        ],
+        lorebook: [
+          { id: 'n1', keys: 'keris, surya, pusaka', text_id: 'Keris Surya adalah pusaka kuno yang mampu menembus kabut sihir.', text_en: 'The Sun Keris pierces arcane mist and shadow beings.' },
+          { id: 'n2', keys: 'candi, kabut, temple, gerhana', text_id: 'Gerbang Candi Kabut hanya terbuka penuh saat lonceng perunggu dipukul tiga kali.', text_en: 'The Mist Temple gate opens when the bronze bell is struck thrice.' }
+        ]
+      }
+    ];
+
+    const I18N = {
+      id: {
+        subtitle: 'Engine RPG AI Gaya MNO · D&D 5e',
+        homeBtn: 'Beranda',
+        tabs: { story: 'Cerita', sheet: 'Karakter', spells: 'Sihir & Tas', battle: 'Tempur', world: 'Dunia' },
+        gmLocal: 'GM Lokal', gmLive: 'AI Live',
+        worldTag: 'DUNIA AKTIF', quickFight: 'Tempur', rest: 'Istirahat',
+        storyTitle: 'Kronik Game Master', thoughts: 'Batin NPC',
+        placeholder: "Apa tindakanmu? (mis: 'Periksa peta kuno', 'Bujuk Lyra', 'Serang')",
+        trackerCard: 'Tracker Petualangan', npcScene: 'NPC di Sekitar', seeAll: 'Semua →', ctxBudget: 'Budget Konteks',
+        sheetTitle: 'Lembar Karakter D&D 5e', sheetSub: 'Modifier, Proficiency, AC, dan Save DC dihitung otomatis sesuai aturan SRD 5e.',
+        quickChips: [
+          { label: '🔎 Selidiki', text: 'Periksa sekeliling dengan teliti untuk mencari petunjuk tersembunyi.' },
+          { label: '🗣️ Bicara NPC', text: 'Ajak bicara NPC terdekat dan tanyakan tentang misi utama.' },
+          { label: '👁️ Wawasan', text: 'Gunakan Wawasan (Insight) untuk membaca niat sebenarnya NPC.' },
+          { label: '🤫 Mengendap', text: 'Bergerak diam-diam mengamati dari bayangan.' },
+          { label: '⚔️ Tantang', text: 'Siapkan senjata dan cari ancaman di area ini.' }
+        ]
+      },
+      en: {
+        subtitle: 'MNO-Style AI RPG Engine · D&D 5e',
+        homeBtn: 'Home',
+        tabs: { story: 'Story', sheet: 'Sheet 5e', spells: 'Spells & Bag', battle: 'Battle', world: 'World' },
+        gmLocal: 'Local GM', gmLive: 'Live AI',
+        worldTag: 'ACTIVE WORLD', quickFight: 'Battle', rest: 'Rest',
+        storyTitle: 'Game Master Chronicle', thoughts: 'NPC Thoughts',
+        placeholder: "What do you do? (e.g., 'Inspect the map', 'Persuade Lyra', 'Attack')",
+        trackerCard: 'Adventure Trackers', npcScene: 'NPCs Nearby', seeAll: 'All →', ctxBudget: 'Context Budget',
+        sheetTitle: 'D&D 5e Character Sheet', sheetSub: 'Modifiers, Proficiency, AC, and Save DC auto-calculate from SRD 5e rules.',
+        quickChips: [
+          { label: '🔎 Investigate', text: 'Carefully inspect the surroundings for hidden clues.' },
+          { label: '🗣️ Talk NPC', text: 'Speak with the nearest NPC and ask about the main quest.' },
+          { label: '👁️ Insight', text: 'Use Insight to read the NPCs true intentions.' },
+          { label: '🤫 Stealth', text: 'Move silently and observe from the shadows.' },
+          { label: '⚔️ Engage', text: 'Ready my weapon and search for threats nearby.' }
+        ]
+      }
+    };
+
+    // Global Hub Storage (Multiple Saves + DLC Library + App Settings)
+    let appStore = loadAppStore();
+    let activeScreen = 'home'; // 'home' | 'create' | 'game'
+    let state = null; // Currently loaded Save Game object
+
+    // Draft Character Creator state
+    let ccDraft = {
+      worldId: 'aethelgard',
+      name: 'Aldrin',
+      race: 'Human',
+      cls: 'Fighter',
+      bg: 'Soldier',
+      align: 'Neutral Good',
+      bio: '',
+      baseStats: { STR: 15, DEX: 14, CON: 13, INT: 12, WIS: 10, CHA: 8 },
+      skills: ['athletics', 'intimidation']
+    };
+
+    // Draft DLC Studio state
+    let dlcDraft = {
+      format: 'kronika5e-dlc',
+      version: '1.0',
+      name: '',
+      author: '',
+      stories: [],
+      items: [],
+      monsters: []
+    };
+
+    function defaultAppStore() {
+      return {
+        lang: 'id',
+        saves: [],
+        dlcs: [],
+        settings: {
+          gmMode: 'local',
+          apiUrl: 'https://api.openai.com/v1/chat/completions',
+          apiModel: 'gpt-4o-mini',
+          apiKey: '',
+          ctxLimit: 8000
+        }
+      };
+    }
+
+    function loadAppStore() {
+      try {
+        const raw = localStorage.getItem('kronika5e_hub_v2');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.saves)) {
+            return Object.assign(defaultAppStore(), parsed);
+          }
+        }
+        // Migrate v1 single save if present
+        const v1 = localStorage.getItem('kronika5e_save_v1');
+        if (v1) {
+          const old = JSON.parse(v1);
+          if (old && old.character) {
+            const store = defaultAppStore();
+            old.id = 'save_migrated_' + Date.now();
+            old.updatedAt = Date.now();
+            store.saves.push(old);
+            store.lang = old.lang || 'id';
+            return store;
+          }
+        }
+      } catch (e) {}
+      return defaultAppStore();
+    }
+
+    function saveAppStore() {
+      if (state) {
+        state.updatedAt = Date.now();
+        const idx = appStore.saves.findIndex(s => s.id === state.id);
+        if (idx >= 0) appStore.saves[idx] = state;
+        else appStore.saves.unshift(state);
+      }
+      try {
+        localStorage.setItem('kronika5e_hub_v2', JSON.stringify(appStore));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // DLC MERGE HELPERS (Makes DLC directly readable & playable by the Engine)
+    // =========================================================================
+    function getAllWorlds() {
+      const worlds = JSON.parse(JSON.stringify(BUILTIN_WORLDS));
+      (appStore.dlcs || []).filter(d => d.active !== false).forEach(dlc => {
+        (dlc.stories || []).forEach(st => {
+          worlds.push({
+            id: st.id || ('dlc_w_' + dlc.id),
+            name_id: st.name_id || st.name || 'DLC World',
+            name_en: st.name_en || st.name || 'DLC World',
+            vibe_id: st.vibe_id || st.vibe || 'DLC Story',
+            vibe_en: st.vibe_en || st.vibe || 'DLC Story',
+            quest_id: st.quest_id || st.quest || 'Jelajahi cerita DLC ini.',
+            quest_en: st.quest_en || st.quest || 'Explore this DLC adventure.',
+            intro_id: st.intro_id || st.intro || 'Petualangan DLC dimulai...',
+            intro_en: st.intro_en || st.intro || 'Your DLC adventure begins...',
+            isDlc: true,
+            dlcName: dlc.name,
+            locations: st.locations?.length ? st.locations : [{ id: 'start', name_id: st.startLoc || 'Titik Awal', name_en: st.startLoc || 'Starting Point', danger: 'Low', desc_id: st.vibe || '', desc_en: st.vibe || '', discovered: true }],
+            npcs: st.npcs?.length ? st.npcs : [{ id: 'npc_dlc', name: st.mainNpc || 'Pemandu', role_id: 'NPC Utama', role_en: 'Key NPC', loc: (st.locations?.[0]?.id || 'start'), disp: 15, color: 'text-arcane-400', bio_id: 'Karakter kunci dari DLC.', bio_en: 'Key character from DLC.', secret_id: 'Menyimpan rahasia cerita.', secret_en: 'Holds a secret of this tale.' }],
+            lorebook: st.lorebook || []
+          });
+        });
+      });
+      return worlds;
+    }
+
+    function getAllDlcItems() {
+      const list = [];
+      (appStore.dlcs || []).filter(d => d.active !== false).forEach(dlc => {
+        (dlc.items || []).forEach(it => list.push({ ...it, dlcName: dlc.name }));
+      });
+      return list;
+    }
+
+    function getAllEncounters() {
+      const encs = { ...BASE_ENCOUNTERS };
+      (appStore.dlcs || []).filter(d => d.active !== false).forEach(dlc => {
+        (dlc.monsters || []).forEach((m, idx) => {
+          const id = 'dlc_m_' + (m.id || `${dlc.id}_${idx}`);
+          encs[id] = {
+            name_id: `[DLC] ${m.name} (CR ${m.cr || '1'})`,
+            name_en: `[DLC] ${m.name} (CR ${m.cr || '1'})`,
+            cr: m.cr || '1',
+            enemies: [{
+              name: m.name,
+              hp: Number(m.hp) || 20,
+              maxHp: Number(m.hp) || 20,
+              ac: Number(m.ac) || 13,
+              atkBonus: Number(m.atkBonus) || 4,
+              dmg: m.dmg || '1d8+2',
+              dex: Number(m.dex) || 12,
+              xp: Number(m.xp) || 150,
+              gp: Number(m.gp) || 15
+            }]
+          };
+        });
+      });
+      return encs;
+    }
+
+    function downloadJSON(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function downloadDlcTemplate() {
+      const tpl = {
+        format: 'kronika5e-dlc',
+        version: '1.0',
+        id: 'contoh_ekspansi_nusantara',
+        name: 'Contoh Ekspansi: Misteri Gunung Halimun',
+        author: 'Nama Kamu',
+        description: 'Template resmi DLC Kronika 5e. Ubah atau tambahkan stories, items, dan monsters lalu impor ke Halaman Awal.',
+        stories: [
+          {
+            id: 'halimun_story',
+            name_id: 'Misteri Gunung Halimun',
+            name_en: 'Mystery of Mount Halimun',
+            vibe_id: 'Fantasi Mitos · Kabut & Pusaka',
+            vibe_en: 'Mythic Fantasy · Mist & Relics',
+            quest_id: 'Temukan Lonceng Perunggu di Puncak Kabut.',
+            quest_en: 'Recover the Bronze Bell at the Misty Peak.',
+            intro_id: 'Kabut tebal turun menyelimuti desa kaki gunung. Para tetua membisikkan bahwa lonceng kuno kembali berbunyi di tengah malam.',
+            intro_en: 'Thick mist shrouds the mountainside village. Elders whisper that the ancient bell tolls again at midnight.',
+            locations: [
+              { id: 'desa', name_id: 'Desa Kaki Gunung', name_en: 'Foothill Village', danger: 'Safe', desc_id: 'Titik kumpul warga dan pedagang.', desc_en: 'Quiet hamlet of merchants and scouts.', discovered: true },
+              { id: 'puncak', name_id: 'Puncak Kabut', name_en: 'Misty Peak', danger: 'High', desc_id: 'Lokasi reruntuhan lonceng tua.', desc_en: 'Ruined shrine holding the ancient bell.', discovered: false }
+            ],
+            npcs: [
+              { id: 'raka', name: 'Pendekar Raka', role_id: 'Pengawal Desa', role_en: 'Village Warden', loc: 'desa', disp: 20, color: 'text-emerald-400', bio_id: 'Penjaga jalur menuju puncak gunung.', bio_en: 'Warden of the mountain trail.', secret_id: 'Mengetahui pintu rahasia di balik air terjun.', secret_en: 'Knows a hidden gate behind the waterfall.' }
+            ],
+            lorebook: [
+              { id: 'hl1', keys: 'lonceng, bell, halimun', text_id: 'Lonceng Perunggu mampu mengusir kabut sihir yang menutupi gunung.', text_en: 'The Bronze Bell banishes arcane mist across the peak.' }
+            ]
+          }
+        ],
+        items: [
+          { id: 'keris_petir', name: 'Keris Petir', type: 'weapon', val: '1d10+1', stat: 'DEX', weight: 2 },
+          { id: 'ramuan_merah', name: 'Jamu Sakti', type: 'potion', val: '3d4+3', weight: 0.5 }
+        ],
+        monsters: [
+          { id: 'raksasa_kabut', name: 'Penjaga Kabut', cr: '2', hp: 32, ac: 14, atkBonus: 5, dmg: '2d6+3', dex: 12, xp: 250, gp: 35 }
+        ]
+      };
+      downloadJSON(tpl, 'kronika5e_dlc_template.json');
+      toast('Template DLC diunduh! (kronika5e_dlc_template.json)', 'success');
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function t(k) { return (I18N[appStore.lang] || I18N.id)[k] || k; }
+    function modOf(score) { return Math.floor((Number(score) - 10) / 2); }
+    function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}`; }
+    function profBonus(lvl) { return Math.floor((Math.max(1, lvl) - 1) / 4) + 2; }
+    function nextLevelXP(lvl) { return XP_TABLE[Math.min(lvl + 1, 20)] || 355000; }
+    function getWorld() {
+      const worlds = state?.worlds || getAllWorlds();
+      return worlds.find(w => w.id === state?.activeWorldId) || worlds[0];
+    }
+    function getLoc() {
+      const w = getWorld();
+      return w.locations.find(l => l.id === state?.currentLocId) || w.locations[0];
+    }
+    function calcAC(ch = state?.character) {
+      if (!ch) return 10;
+      const dexMod = modOf(ch.stats.DEX);
+      let base = 10 + dexMod;
+      const armor = (ch.inventory || []).find(i => i.type === 'armor' && i.equipped);
+      if (armor) {
+        const val = parseInt(armor.val, 10) || 12;
+        if (armor.armorType === 'heavy') base = val;
+        else if (armor.armorType === 'medium') base = val + Math.min(2, dexMod);
+        else base = val + dexMod;
+      }
+      const shield = (ch.inventory || []).find(i => i.type === 'shield' && i.equipped);
+      if (shield) base += parseInt(String(shield.val).replace(/\D/g, ''), 10) || 2;
+      return base;
+    }
+    function getSpellStat() { return CLASS_DATA[state?.character?.cls]?.spellStat || 'INT'; }
+    function calcSpellSlotsMax() {
+      const lvl = state.character.level;
+      const isFull = ['Wizard', 'Cleric'].includes(state.character.cls);
+      const isHalf = ['Paladin', 'Ranger'].includes(state.character.cls);
+      if (isFull) return { 1: Math.min(4, lvl + 1), 2: lvl >= 3 ? Math.min(3, lvl - 1) : 0, 3: lvl >= 5 ? Math.min(3, lvl - 3) : 0 };
+      if (isHalf) return { 1: lvl >= 2 ? Math.min(4, Math.ceil(lvl / 2) + 1) : 0, 2: lvl >= 5 ? 2 : 0, 3: 0 };
+      return { 1: 2, 2: lvl >= 4 ? 1 : 0, 3: lvl >= 7 ? 1 : 0 };
+    }
+    function rollDice(expr) {
+      const m = String(expr || '1d4').trim().match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+      if (!m) return { total: parseInt(expr, 10) || 1, rolls: [], bonus: 0 };
+      const count = Math.min(20, parseInt(m[1], 10));
+      const sides = Math.max(2, parseInt(m[2], 10));
+      const bonus = m[3] ? parseInt(m[3], 10) : 0;
+      let sum = 0;
+      for (let i = 0; i < count; i++) sum += Math.floor(Math.random() * sides) + 1;
+      return { total: Math.max(0, sum + bonus), bonus };
+    }
+    function rollD20(adv = 'normal') {
+      const a = Math.floor(Math.random() * 20) + 1;
+      const b = Math.floor(Math.random() * 20) + 1;
+      if (adv === 'adv') return { val: Math.max(a, b), pair: [a, b], mode: 'ADV' };
+      if (adv === 'dis') return { val: Math.min(a, b), pair: [a, b], mode: 'DIS' };
+      return { val: a, pair: [a], mode: 'NORM' };
+    }
+    function toast(msg, tone = 'info') {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      const el = document.createElement('div');
+      const color = tone === 'danger' ? 'border-rose-500 text-rose-400' : tone === 'success' ? 'border-emerald-500 text-emerald-400' : 'border-gold-400 text-theme-accent';
+      el.className = `glass-panel rounded-xl px-3 py-2 text-xs font-semibold shadow-lg anim-in pointer-events-auto border ${color}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2800);
+    }
+    function openModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
+    function closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+
+    // =========================================================================
+    // SCREEN ROUTER (Home / Create / Game)
+    // =========================================================================
+    function showScreen(name) {
+      activeScreen = name;
+      document.getElementById('screen-home').classList.toggle('hidden', name !== 'home');
+      document.getElementById('screen-create').classList.toggle('hidden', name !== 'create');
+      document.getElementById('screen-game').classList.toggle('hidden', name !== 'game');
+      document.getElementById('desktop-nav').classList.toggle('lg:flex', name === 'game');
+      document.getElementById('desktop-nav').classList.toggle('hidden', name !== 'game');
+      document.getElementById('mobile-nav-wrap').classList.toggle('hidden', name !== 'game');
+      document.getElementById('btn-home-icon').classList.toggle('hidden', name === 'home');
+
+      if (name === 'home') renderHome();
+      if (name === 'create') renderCreator();
+      if (name === 'game' && state) renderAllGame();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // HOME SCREEN RENDER (Save Cards + [+] + DLC Hub)
+    // =========================================================================
+    function renderHome() {
+      const isId = appStore.lang === 'id';
+      document.getElementById('header-subtitle').textContent = t('subtitle');
+      document.getElementById('btn-lang').textContent = appStore.lang.toUpperCase();
+      document.getElementById('btn-theme').textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+      document.getElementById('home-hero-title').textContent = isId ? 'Pilih Petualanganmu' : 'Choose Your Adventure';
+      document.getElementById('home-hero-sub').textContent = isId
+        ? 'Lanjutkan Save Game yang tersimpan, buat karakter baru, atau pasang DLC cerita, item, dan monster kustom.'
+        : 'Resume a saved chronicle, forge a new hero, or install custom DLC stories, items, and monsters.';
+      document.getElementById('lbl-home-new').textContent = isId ? 'Cerita Baru' : 'New Story';
+      document.getElementById('lbl-saves-section').textContent = isId ? 'Save Game & Petualangan' : 'Saved Chronicles';
+      document.getElementById('saves-count-label').textContent = `${appStore.saves.length} Save`;
+
+      const grid = document.getElementById('save-cards-grid');
+      const cardsHtml = appStore.saves.map(sv => {
+        const w = (sv.worlds || []).find(x => x.id === sv.activeWorldId) || sv.worlds?.[0];
+        const ch = sv.character;
+        const hpPct = Math.max(0, Math.min(100, (ch.hp / Math.max(1, ch.maxHp)) * 100));
+        const turns = Math.max(1, Math.ceil((sv.messages?.length || 1) / 2));
+        return `
+          <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-gold-400 transition anim-in">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-10 h-10 rounded-xl bg-accent-soft border border-theme flex items-center justify-center text-xl shrink-0">${CLASS_DATA[ch.cls]?.icon || '🛡️'}</div>
+                  <div class="min-w-0">
+                    <div class="font-display font-bold text-base truncate text-theme-accent">${esc(ch.name)}</div>
+                    <div class="text-[11px] text-theme-muted truncate">Lv ${ch.level} ${esc(ch.race)} ${esc(ch.cls)}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full card-flat shrink-0">Turn ${turns}</span>
+              </div>
+              <div class="text-xs font-medium mb-2 truncate">🌍 ${esc(isId ? w?.name_id : w?.name_en)}</div>
+              <div class="flex items-center gap-2 text-[11px] font-mono">
+                <span class="text-rose-500 font-bold">HP</span>
+                <div class="flex-1 h-2 rounded-full bg-black/20 dark:bg-white/10 overflow-hidden"><div class="h-full bg-rose-500" style="width:${hpPct}%"></div></div>
+                <span>${ch.hp}/${ch.maxHp}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-theme">
+              <button data-load="${sv.id}" class="sv-load accent-btn flex-1 py-2 rounded-xl text-xs font-bold">▶ ${isId ? 'Lanjutkan' : 'Continue'}</button>
+              <button data-exp="${sv.id}" class="sv-exp card-flat px-2.5 py-2 rounded-xl text-xs" title="Export JSON">⬇</button>
+              <button data-del="${sv.id}" class="sv-del card-flat px-2.5 py-2 rounded-xl text-xs text-rose-500" title="Delete">🗑</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      const newCardHtml = `
+        <button id="card-new-adventure" class="glass-panel rounded-2xl p-6 border-2 border-dashed border-theme hover:border-gold-400 flex flex-col items-center justify-center text-center min-h-[175px] transition group">
+          <div class="w-14 h-14 rounded-2xl bg-accent-soft border border-theme flex items-center justify-center text-3xl font-bold text-theme-accent group-hover:scale-105 transition mb-2.5">+</div>
+          <div class="font-display font-bold text-base text-theme-accent">${isId ? 'Buat Cerita Baru' : 'New Adventure'}</div>
+          <div class="text-xs text-theme-muted mt-0.5">${isId ? 'Buka pembuatan karakter D&D 5e lengkap' : 'Open full D&D 5e character creator'}</div>
+        </button>`;
+
+      grid.innerHTML = cardsHtml + newCardHtml;
+
+      document.getElementById('card-new-adventure').addEventListener('click', openCharacterCreator);
+      grid.querySelectorAll('.sv-load').forEach(btn => btn.addEventListener('click', () => {
+        const found = appStore.saves.find(s => s.id === btn.dataset.load);
+        if (!found) return;
+        state = found;
+        state.worlds = mergeDlcWorldsIntoSave(state.worlds);
+        showScreen('game');
+        toast(isId ? `Melanjutkan ${state.character.name}` : `Resuming ${state.character.name}`, 'success');
+      }));
+      grid.querySelectorAll('.sv-exp').forEach(btn => btn.addEventListener('click', () => {
+        const found = appStore.saves.find(s => s.id === btn.dataset.exp);
+        if (found) downloadJSON(found, `kronika5e_${found.character.name.toLowerCase().replace(/\W+/g, '_')}.json`);
+      }));
+      grid.querySelectorAll('.sv-del').forEach(btn => btn.addEventListener('click', () => {
+        appStore.saves = appStore.saves.filter(s => s.id !== btn.dataset.del);
+        saveAppStore();
+        renderHome();
+        toast(isId ? 'Save dihapus.' : 'Save deleted.');
+      }));
+
+      // Render DLC Packs
+      const dlcGrid = document.getElementById('dlc-cards-grid');
+      if (!appStore.dlcs.length) {
+        dlcGrid.innerHTML = `
+          <div class="col-span-full text-center py-6 border border-dashed border-theme rounded-2xl text-xs text-theme-muted">
+            ${isId ? 'Belum ada DLC terpasang. Klik <b>+ Buat DLC</b>, <b>Unduh Template</b>, atau <b>Impor DLC (.json)</b>.' : 'No DLC packs installed yet. Click <b>+ New DLC</b>, <b>Download Template</b>, or <b>Import DLC (.json)</b>.'}
+          </div>`;
+      } else {
+        dlcGrid.innerHTML = appStore.dlcs.map(dlc => `
+          <div class="card-flat rounded-2xl p-3.5 flex items-start justify-between gap-3 ${dlc.active === false ? 'opacity-60' : ''}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-display font-bold text-sm text-arcane-400 truncate">${esc(dlc.name)}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-arcane-500/15 text-arcane-400">v${esc(dlc.version || '1.0')}</span>
+              </div>
+              <div class="text-[11px] text-theme-muted mt-0.5">by ${esc(dlc.author || 'Community')} · ${(dlc.stories?.length || 0)} Story · ${(dlc.items?.length || 0)} Item · ${(dlc.monsters?.length || 0)} Monster</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-dtog="${dlc.id}" class="dlc-tog card-flat px-2 py-1 rounded-lg text-[10px] font-bold">${dlc.active === false ? 'OFF' : 'ON'}</button>
+              <button data-dexp="${dlc.id}" class="dlc-exp card-flat px-2 py-1 rounded-lg text-[10px]">⬇</button>
+              <button data-ddel="${dlc.id}" class="dlc-del card-flat px-2 py-1 rounded-lg text-[10px] text-rose-500">✕</button>
+            </div>
+          </div>`).join('');
+        dlcGrid.querySelectorAll('.dlc-tog').forEach(btn => btn.addEventListener('click', () => {
+          const d = appStore.dlcs.find(x => x.id === btn.dataset.dtog);
+          if (d) d.active = d.active === false ? true : false;
+          saveAppStore(); renderHome();
+        }));
+        dlcGrid.querySelectorAll('.dlc-exp').forEach(btn => btn.addEventListener('click', () => {
+          const d = appStore.dlcs.find(x => x.id === btn.dataset.dexp);
+          if (d) downloadJSON(d, `dlc_${d.name.toLowerCase().replace(/\W+/g, '_')}.json`);
+        }));
+        dlcGrid.querySelectorAll('.dlc-del').forEach(btn => btn.addEventListener('click', () => {
+          appStore.dlcs = appStore.dlcs.filter(x => x.id !== btn.dataset.ddel);
+          saveAppStore(); renderHome();
+        }));
+      }
+    }
+
+    function mergeDlcWorldsIntoSave(saveWorlds) {
+      const merged = [...(saveWorlds || [])];
+      getAllWorlds().forEach(w => {
+        if (!merged.some(m => m.id === w.id)) merged.push(w);
+      });
+      return merged;
+    }
+
+    // =========================================================================
+    // CHARACTER CREATOR RENDER & FINALIZATION
+    // =========================================================================
+    function openCharacterCreator() {
+      const worlds = getAllWorlds();
+      ccDraft.worldId = worlds[0]?.id || 'aethelgard';
+      showScreen('create');
+    }
+
+    function getCcFinalStats() {
+      const bonus = RACE_DATA[ccDraft.race]?.bonus || {};
+      const out = {};
+      ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].forEach(st => {
+        out[st] = (ccDraft.baseStats[st] || 10) + (bonus[st] || 0);
+      });
+      return out;
+    }
+
+    function renderCreator() {
+      const isId = appStore.lang === 'id';
+      const worlds = getAllWorlds();
+      const wg = document.getElementById('cc-world-grid');
+      wg.innerHTML = worlds.map(w => `
+        <button type="button" data-ccw="${w.id}" class="cc-world-btn text-left p-3 rounded-xl border transition ${ccDraft.worldId === w.id ? 'border-gold-400 bg-accent-soft' : 'border-theme card-flat hover:border-gold-400/60'}">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-display font-bold text-xs sm:text-sm">${esc(isId ? w.name_id : w.name_en)}</span>
+            ${w.isDlc ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-arcane-500/20 text-arcane-400 font-bold">DLC</span>' : ''}
+          </div>
+          <div class="text-[10px] text-theme-muted mt-0.5">${esc(isId ? w.vibe_id : w.vibe_en)}</div>
+        </button>`).join('');
+      wg.querySelectorAll('.cc-world-btn').forEach(btn => btn.addEventListener('click', () => {
+        ccDraft.worldId = btn.dataset.ccw;
+        renderCreator();
+      }));
+
+      document.getElementById('cc-name').value = ccDraft.name;
+      document.getElementById('cc-align').value = ccDraft.align;
+      document.getElementById('cc-bio').value = ccDraft.bio;
+
+      document.getElementById('cc-race').innerHTML = Object.keys(RACE_DATA).map(r => `<option value="${r}" ${ccDraft.race === r ? 'selected' : ''}>${r}</option>`).join('');
+      document.getElementById('cc-class').innerHTML = Object.keys(CLASS_DATA).map(c => `<option value="${c}" ${ccDraft.cls === c ? 'selected' : ''}>${c}</option>`).join('');
+      document.getElementById('cc-bg').innerHTML = Object.keys(BG_DATA).map(b => `<option value="${b}" ${ccDraft.bg === b ? 'selected' : ''}>${b}</option>`).join('');
+
+      const rb = RACE_DATA[ccDraft.race].bonus;
+      document.getElementById('cc-race-info').textContent = `Speed ${RACE_DATA[ccDraft.race].speed} ft · ` + Object.entries(rb).map(([k, v]) => `${k}+${v}`).join(' ');
+      const ci = CLASS_DATA[ccDraft.cls];
+      document.getElementById('cc-class-info').textContent = `Hit Die d${ci.hd} · Save: ${ci.saves.join('/')}${ci.spellStat ? ' · Spell: ' + ci.spellStat : ''}`;
+      document.getElementById('cc-bg-info').textContent = `GP: +${BG_DATA[ccDraft.bg].gp} · ${BG_DATA[ccDraft.bg].skills.join(', ')}`;
+
+      const finalStats = getCcFinalStats();
+      const sg = document.getElementById('cc-stats-grid');
+      sg.innerHTML = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].map(st => {
+        const base = ccDraft.baseStats[st];
+        const bns = rb[st] || 0;
+        const tot = finalStats[st];
+        return `<div class="glass-panel rounded-xl p-2.5 text-center">
+          <div class="text-[11px] font-bold text-theme-muted">${st}</div>
+          <div class="text-xl font-display font-bold text-theme-accent">${tot} <span class="text-xs font-mono">(${fmtMod(modOf(tot))})</span></div>
+          <div class="text-[10px] text-theme-muted mb-1">${base}${bns ? ` + ${bns} ras` : ''}</div>
+          <div class="flex items-center justify-center gap-2">
+            <button type="button" data-ccst="${st}" data-d="-1" class="cc-st-adj w-6 h-6 rounded bg-black/10 dark:bg-white/10 font-bold">-</button>
+            <button type="button" data-ccst="${st}" data-d="1" class="cc-st-adj w-6 h-6 rounded bg-black/10 dark:bg-white/10 font-bold">+</button>
+          </div>
+        </div>`;
+      }).join('');
+      sg.querySelectorAll('.cc-st-adj').forEach(btn => btn.addEventListener('click', () => {
+        const st = btn.dataset.ccst;
+        ccDraft.baseStats[st] = Math.max(3, Math.min(18, ccDraft.baseStats[st] + Number(btn.dataset.d)));
+        renderCreator();
+      }));
+
+      // Skills picker
+      const skg = document.getElementById('cc-skills-grid');
+      document.getElementById('cc-skill-count').textContent = `${ccDraft.skills.length} dipilih`;
+      skg.innerHTML = SKILLS_5E.map(sk => {
+        const on = ccDraft.skills.includes(sk.id);
+        return `<button type="button" data-ccsk="${sk.id}" class="cc-sk-btn text-left px-2.5 py-1.5 rounded-lg text-[11px] border transition ${on ? 'border-gold-400 bg-accent-soft text-theme-accent font-semibold' : 'border-theme card-flat'}">
+          ${on ? '●' : '○'} ${isId ? sk.id_name : sk.en_name}
+        </button>`;
+      }).join('');
+      skg.querySelectorAll('.cc-sk-btn').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.dataset.ccsk;
+        if (ccDraft.skills.includes(id)) ccDraft.skills = ccDraft.skills.filter(x => x !== id);
+        else ccDraft.skills.push(id);
+        renderCreator();
+      }));
+
+      // Live Preview
+      const startHP = Math.max(4, ci.hd + modOf(finalStats.CON));
+      const previewChar = { stats: finalStats, inventory: ci.kit };
+      document.getElementById('cc-prev-icon').textContent = ci.icon;
+      document.getElementById('cc-prev-name').textContent = ccDraft.name || 'Hero';
+      document.getElementById('cc-prev-sub').textContent = `${ccDraft.race} ${ccDraft.cls} · ${ccDraft.bg}`;
+      document.getElementById('cc-prev-hp').textContent = startHP;
+      document.getElementById('cc-prev-ac').textContent = calcAC(previewChar);
+      document.getElementById('cc-prev-init').textContent = fmtMod(modOf(finalStats.DEX));
+      document.getElementById('cc-prev-spd').textContent = `${RACE_DATA[ccDraft.race].speed} ft`;
+      document.getElementById('cc-prev-kit').textContent = ci.kit.map(k => k.name).join(', ') + ', Potion of Healing (x2)';
+    }
+
+    function finalizeCharacterAndStart() {
+      const worlds = getAllWorlds();
+      const chosenWorld = worlds.find(w => w.id === ccDraft.worldId) || worlds[0];
+      const finalStats = getCcFinalStats();
+      const ci = CLASS_DATA[ccDraft.cls];
+      const startHP = Math.max(4, ci.hd + modOf(finalStats.CON));
+      const skillProf = {};
+      ccDraft.skills.forEach(s => skillProf[s] = 1);
+      const inv = ci.kit.map((k, idx) => ({ ...k, id: 'init_' + idx + '_' + Date.now() }));
+      inv.push({ id: 'pot_init', name: 'Potion of Healing', type: 'potion', val: '2d4+2', weight: 0.5, qty: 2, equipped: false });
+
+      const newSave = {
+        id: 'save_' + Date.now(),
+        updatedAt: Date.now(),
+        activeTab: 'story',
+        showThoughts: false,
+        diceAdv: 'normal',
+        spellFilter: 'all',
+        worlds,
+        activeWorldId: chosenWorld.id,
+        currentLocId: chosenWorld.locations[0].id,
+        timeOfDay: 3,
+        character: {
+          name: (document.getElementById('cc-name').value || 'Aldrin').trim(),
+          race: ccDraft.race,
+          cls: ccDraft.cls,
+          bg: ccDraft.bg,
+          alignment: ccDraft.align,
+          bio: ccDraft.bio,
+          level: 1,
+          xp: 0,
+          stats: finalStats,
+          hp: startHP, maxHp: startHP, tempHp: 0,
+          hitDiceUsed: 0,
+          deathSaves: { ok: 0, fail: 0 },
+          skillProf,
+          gp: BG_DATA[ccDraft.bg]?.gp || 15, sp: 10, cp: 0,
+          spellSlotsUsed: { 1: 0, 2: 0, 3: 0 },
+          inventory: inv
+        },
+        memories: [
+          { id: 'm_init', text_id: `Petualangan ${ccDraft.name} dimulai di ${chosenWorld.locations[0].name_id}.`, text_en: `${ccDraft.name}'s journey began at ${chosenWorld.locations[0].name_en}.`, active: true, auto: true }
+        ],
+        messages: [],
+        battle: null
+      };
+      newSave.messages = [buildOpeningMessage(newSave)];
+      state = newSave;
+      appStore.saves.unshift(newSave);
+      saveAppStore();
+      showScreen('game');
+      toast(appStore.lang === 'id' ? `Petualangan ${newSave.character.name} dimulai!` : `${newSave.character.name}'s adventure begins!`, 'success');
+    }
+
+    function buildOpeningMessage(s) {
+      const w = (s.worlds || getAllWorlds()).find(x => x.id === s.activeWorldId) || s.worlds[0];
+      const npc = w.npcs?.[0];
+      const isId = appStore.lang === 'id';
+      return {
+        id: 'msg_init_' + Date.now(), role: 'gm',
+        text: isId ? w.intro_id : w.intro_en,
+        npcs: npc ? [{
+          name: npc.name, color: npc.color,
+          line: isId ? `"Kau akhirnya tiba, ${s.character.name}. Takdir dunia ini sedang diujung tanduk."` : `"You made it at last, ${s.character.name}. Fate hangs by a thread."`,
+          thought: isId ? npc.secret_id : npc.secret_en
+        }] : [],
+        triggeredLore: []
+      };
+    }
+
+    // =========================================================================
+    // GAMEPLAY ENGINE (Story, Sheet, Spells, Inv, Battle, World)
+    // =========================================================================
+    function detectLore(text) {
+      const lower = String(text || '').toLowerCase();
+      return (getWorld().lorebook || []).filter(e =>
+        e.keys.split(',').some(k => { const kw = k.trim().toLowerCase(); return kw && lower.includes(kw); })
+      );
+    }
+
+    function autoRollSkill(skillId, dc = 12) {
+      const sk = SKILLS_5E.find(s => s.id === skillId) || SKILLS_5E[0];
+      const c = state.character;
+      const bonus = modOf(c.stats[sk.stat]) + (c.skillProf[sk.id] || 0) * profBonus(c.level);
+      const roll = rollD20(state.diceAdv);
+      const total = roll.val + bonus;
+      return {
+        skillId: sk.id, skillName: appStore.lang === 'id' ? sk.id_name : sk.en_name,
+        stat: sk.stat, die: roll.val, bonus, total, dc,
+        success: roll.val === 20 || (roll.val !== 1 && total >= dc)
+      };
+    }
+
+    function buildFullGMPrompt(userText, triggeredLore) {
+      const w = getWorld(), loc = getLoc(), c = state.character, isId = appStore.lang === 'id';
+      const loreStr = triggeredLore.map(l => `- [${l.keys}]: ${isId ? l.text_id : l.text_en}`).join('\n');
+      const memStr = state.memories.filter(m => m.active).map(m => `- ${isId ? m.text_id : m.text_en}`).join('\n');
+      return [
+        isId ? 'Kamu adalah Game Master D&D 5e bergaya MNO RPG Engine. Jawab dalam Bahasa Indonesia atmosferik (2 paragraf + dialog NPC).' : 'You are a D&D 5e Game Master. Reply vividly in English (2 paragraphs + NPC dialogue).',
+        `WORLD: ${isId ? w.name_id : w.name_en} | QUEST: ${isId ? w.quest_id : w.quest_en}`,
+        `LOC: ${isId ? loc.name_id : loc.name_en}`,
+        `HERO: ${c.name} Lv${c.level} ${c.race} ${c.cls} | HP ${c.hp}/${c.maxHp} | AC ${calcAC()}`,
+        `MEMORIES:\n${memStr || '-'}`,
+        loreStr ? `LORE:\n${loreStr}` : '',
+        `ACTION: ${userText}`
+      ].filter(Boolean).join('\n');
+    }
+
+    function runLocalGM(actionText, forcedCheck = null) {
+      const lower = actionText.toLowerCase();
+      const w = getWorld(), loc = getLoc(), isId = appStore.lang === 'id';
+      const triggered = detectLore(actionText);
+      const npc = w.npcs.find(n => n.loc === loc.id) || w.npcs[0];
+      let checkInfo = forcedCheck;
+
+      if (!checkInfo) {
+        if (/serang|attack|pedang|tebas|fight|combat|tantang|engage/.test(lower)) {
+          startEncounter(pickRandomEncounterId());
+          return {
+            text: isId ? `Suasana di ${loc.name_id} menegang! Musuh muncul dari bayangan. Arena Pertempuran dibuka!` : `Enemies ambush at ${loc.name_en}! Combat Arena engaged!`,
+            npcs: npc ? [{ name: npc.name, color: npc.color, line: isId ? '"Siaga! Hadapi mereka!"' : '"Ready your blade!"', thought: npc.secret_id }] : [],
+            triggeredLore: triggered.map(l => l.keys.split(',')[0].trim())
+          };
+        } else if (/bujuk|bicara|tanya|persuad|talk|ask/.test(lower)) checkInfo = autoRollSkill('persuasion', 12);
+        else if (/intimid|ancam|threat/.test(lower)) checkInfo = autoRollSkill('intimidation', 13);
+        else if (/wawasan|insight|niat/.test(lower)) checkInfo = autoRollSkill('insight', 12);
+        else if (/mengendap|stealth|sneak/.test(lower)) checkInfo = autoRollSkill('stealth', 12);
+        else if (/periksa|selidik|investig|search|inspect/.test(lower)) checkInfo = autoRollSkill('investigation', 11);
+      }
+
+      const ok = !checkInfo || checkInfo.success;
+      let text = '';
+      if (checkInfo) {
+        if (ok) {
+          awardXP(20, false);
+          if (npc) npc.disp = Math.min(100, (npc.disp || 0) + 5);
+          text = isId ? `Di ${loc.name_id}, usahamu berhasil (${checkInfo.skillName} ${checkInfo.total} vs DC ${checkInfo.dc}). Petunjuk baru terungkap menuju misi utama. (+20 XP)` : `At ${loc.name_en}, you succeed (${checkInfo.skillName} ${checkInfo.total} vs DC ${checkInfo.dc}). A clue emerges. (+20 XP)`;
+        } else {
+          if (npc) npc.disp = Math.max(-100, (npc.disp || 0) - 3);
+          text = isId ? `Usahamu gagal (${checkInfo.skillName} ${checkInfo.total} vs DC ${checkInfo.dc}). Sekeliling terasa semakin waspada.` : `Your attempt fails (${checkInfo.skillName} ${checkInfo.total} vs DC ${checkInfo.dc}). Tension rises.`;
+        }
+      } else {
+        text = isId ? `Kamu mengamati ${loc.name_id}. Suara samar bergema di kejauhan sementara cahaya obor menari di dinding.` : `You survey ${loc.name_en}. Distant echoes linger as torchlight flickers.`;
+      }
+      if (triggered.length) text += ` [${isId ? triggered[0].text_id : triggered[0].text_en}]`;
+
+      return {
+        text,
+        npcs: npc ? [{ name: npc.name, color: npc.color, line: ok ? (isId ? `"Bagus, ${state.character.name}. Aku di pihakmu."` : `"Well done, ${state.character.name}."`) : (isId ? '"Hati-hati di sini..."' : '"Tread carefully..."'), thought: isId ? npc.secret_id : npc.secret_en }] : [],
+        triggeredLore: triggered.map(l => l.keys.split(',')[0].trim()),
+        check: checkInfo
+      };
+    }
+
+    async function handlePlayerAction(actionText, forcedCheck = null) {
+      const txt = actionText.trim();
+      if (!txt || !state) return;
+      state.messages.push({ id: 'u_' + Date.now(), role: 'player', text: txt });
+      state.timeOfDay = (state.timeOfDay + 1) % 4;
+      const triggered = detectLore(txt);
+      let gmRes = null;
+
+      if (appStore.settings.gmMode === 'openai' && appStore.settings.apiKey && appStore.settings.apiUrl) {
+        try {
+          const resp = await fetch(appStore.settings.apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${appStore.settings.apiKey}` },
+            body: JSON.stringify({ model: appStore.settings.apiModel || 'gpt-4o-mini', messages: [{ role: 'system', content: buildFullGMPrompt(txt, triggered) }, { role: 'user', content: txt }], temperature: 0.85, max_tokens: 450 })
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          const reply = data?.choices?.[0]?.message?.content;
+          if (reply) gmRes = { text: reply.trim(), npcs: [], triggeredLore: triggered.map(l => l.keys.split(',')[0].trim()), check: forcedCheck };
+        } catch (e) {
+          toast('API gagal, kembali ke GM Lokal.', 'danger');
+        }
+      }
+      if (!gmRes) gmRes = runLocalGM(txt, forcedCheck);
+
+      state.messages.push({ id: 'gm_' + Date.now(), role: 'gm', text: gmRes.text, npcs: gmRes.npcs || [], triggeredLore: gmRes.triggeredLore || [], check: gmRes.check || null });
+      saveAppStore(); renderAllGame();
+      const log = document.getElementById('story-log');
+      if (log) log.scrollTop = log.scrollHeight;
+    }
+
+    function awardXP(amount, silent = false) {
+      const c = state.character;
+      c.xp += amount;
+      if (c.level < 20 && c.xp >= nextLevelXP(c.level)) {
+        c.level += 1;
+        const gain = Math.max(1, Math.floor((CLASS_DATA[c.cls]?.hd || 8) / 2) + 1 + modOf(c.stats.CON));
+        c.maxHp += gain; c.hp = c.maxHp; c.spellSlotsUsed = { 1: 0, 2: 0, 3: 0 };
+        document.getElementById('lvlup-title').textContent = `LEVEL ${c.level}!`;
+        document.getElementById('lvlup-body').textContent = `${c.name} naik ke Level ${c.level}! Max HP +${gain}, Prof +${profBonus(c.level)}.`;
+        openModal('modal-levelup');
+      } else if (!silent) toast(`+${amount} XP`, 'success');
+    }
+
+    function shortRest() {
+      const c = state.character, hd = CLASS_DATA[c.cls]?.hd || 8;
+      if (c.hitDiceUsed >= c.level) return toast('Hit Dice habis! Pakai Long Rest.', 'danger');
+      c.hitDiceUsed += 1;
+      const heal = Math.max(1, rollDice(`1d${hd}`).total + modOf(c.stats.CON));
+      c.hp = Math.min(c.maxHp, c.hp + heal);
+      state.messages.push({ id: 'r_' + Date.now(), role: 'gm', text: `🏕️ **Short Rest:** +${heal} HP (${c.hp}/${c.maxHp}).`, npcs: [], triggeredLore: [] });
+      toast(`+${heal} HP`, 'success');
+      saveAppStore(); renderAllGame();
+    }
+
+    function longRest() {
+      const c = state.character;
+      c.hp = c.maxHp; c.deathSaves = { ok: 0, fail: 0 }; c.spellSlotsUsed = { 1: 0, 2: 0, 3: 0 };
+      c.hitDiceUsed = Math.max(0, c.hitDiceUsed - Math.ceil(c.level / 2));
+      toast('Long Rest selesai! HP & Slot pulih penuh.', 'success');
+      saveAppStore(); renderAllGame();
+    }
+
+    // Combat
+    function pickRandomEncounterId() {
+      const keys = Object.keys(getAllEncounters());
+      return keys[Math.floor(Math.random() * keys.length)];
+    }
+    function startEncounter(encId) {
+      const encs = getAllEncounters();
+      const tpl = encs[encId] || encs.goblin_ambush;
+      const c = state.character;
+      const combatants = [{ id: 'player', isPlayer: true, name: c.name, init: rollD20('normal').val + modOf(c.stats.DEX), hp: c.hp, maxHp: c.maxHp, ac: calcAC() }];
+      tpl.enemies.forEach((e, idx) => combatants.push({ ...e, id: 'e_' + idx + '_' + Date.now(), isPlayer: false, init: rollD20('normal').val + modOf(e.dex || 12) }));
+      combatants.sort((a, b) => b.init - a.init);
+      state.battle = { active: true, name: appStore.lang === 'id' ? tpl.name_id : tpl.name_en, round: 1, turnIdx: 0, combatants, economy: { action: true, bonus: true, reaction: true }, shieldBuff: false, log: [`⚔️ ${tpl.name_id} dimulai!`, `🎲 Init: ${combatants.map(x => `${x.name}(${x.init})`).join(' · ')}`] };
+      switchTab('battle'); saveAppStore(); renderAllGame();
+      if (!currentCombatant().isPlayer) setTimeout(runEnemyTurns, 500);
+    }
+    function currentCombatant() { return state?.battle?.combatants[state.battle.turnIdx] || null; }
+    function battleLog(line) { if (!state?.battle) return; state.battle.log.push(line); saveAppStore(); renderBattle(); }
+    function playerAttack(weaponId, targetId) {
+      if (!state?.battle?.economy.action) return toast('Action sudah dipakai.', 'danger');
+      const target = state.battle.combatants.find(x => x.id === targetId && x.hp > 0);
+      if (!target) return;
+      const c = state.character;
+      const wpn = c.inventory.find(i => i.id === weaponId) || { name: 'Unarmed', val: '1d4', stat: 'STR' };
+      const abMod = modOf(c.stats[wpn.stat || 'STR']);
+      const atkBonus = abMod + profBonus(c.level);
+      const roll = rollD20(state.diceAdv);
+      const tot = roll.val + atkBonus;
+      state.battle.economy.action = false;
+      if (roll.val === 20 || (roll.val !== 1 && tot >= target.ac)) {
+        let dmg = rollDice(wpn.val).total + abMod + (roll.val === 20 ? rollDice(wpn.val).total : 0);
+        dmg = Math.max(1, dmg);
+        target.hp = Math.max(0, target.hp - dmg);
+        battleLog(`${roll.val === 20 ? '💥 CRIT! ' : '⚔️ '}${c.name} → ${wpn.name} (${tot} vs AC ${target.ac}) → **${dmg} dmg**!`);
+        if (target.hp <= 0) battleLog(`💀 ${target.name} tumbang!`);
+      } else battleLog(`🛡️ ${c.name} → ${wpn.name} (${tot} vs AC ${target.ac}) meleset.`);
+      if (!checkBattleEnd()) endPlayerTurn();
+    }
+    function castSpell(spellId, inBattle = false) {
+      const sp = SPELLS_DB.find(s => s.id === spellId); if (!sp) return;
+      const c = state.character, maxSlots = calcSpellSlotsMax();
+      if (sp.lvl > 0) {
+        if ((c.spellSlotsUsed[sp.lvl] || 0) >= (maxSlots[sp.lvl] || 0)) return toast(`Slot Lv ${sp.lvl} habis!`, 'danger');
+        c.spellSlotsUsed[sp.lvl] = (c.spellSlotsUsed[sp.lvl] || 0) + 1;
+      }
+      const spMod = modOf(c.stats[getSpellStat()]);
+      if (sp.type === 'heal') {
+        const heal = Math.max(1, rollDice(sp.dice).total + spMod);
+        c.hp = Math.min(c.maxHp, c.hp + heal);
+        const msg = `✨ ${c.name} cast **${sp.name}**: +${heal} HP`;
+        if (inBattle && state.battle) { state.battle.economy.action = false; state.battle.combatants.find(x => x.isPlayer).hp = c.hp; battleLog(msg); endPlayerTurn(); }
+        else { state.messages.push({ id: 'sp_' + Date.now(), role: 'gm', text: msg, npcs: [], triggeredLore: [] }); toast(`+${heal} HP`, 'success'); }
+      } else if (sp.type === 'buff') {
+        if (inBattle && state.battle) { if (sp.id === 'shield') state.battle.shieldBuff = true; battleLog(`🛡️ ${c.name} cast **${sp.name}**`); }
+        else toast(sp.name, 'success');
+      } else {
+        const dmg = rollDice(sp.dice).total;
+        if (inBattle && state.battle) {
+          const target = state.battle.combatants.find(x => !x.isPlayer && x.hp > 0);
+          if (!target) return;
+          state.battle.economy.action = false;
+          target.hp = Math.max(0, target.hp - dmg);
+          battleLog(`🔮 ${c.name} cast **${sp.name}** → **${dmg} ${sp.dmgType}** ke ${target.name}!`);
+          if (target.hp <= 0) battleLog(`💀 ${target.name} hancur!`);
+          if (!checkBattleEnd()) endPlayerTurn();
+        } else { state.messages.push({ id: 'sp_' + Date.now(), role: 'gm', text: `🔮 ${c.name} merapal **${sp.name}** (${dmg} ${sp.dmgType})`, npcs: [], triggeredLore: [] }); toast(`${sp.name}: ${dmg}`); }
+      }
+      saveAppStore(); renderAllGame();
+    }
+    function endPlayerTurn() {
+      if (!state?.battle) return;
+      advanceTurn();
+      setTimeout(runEnemyTurns, 420);
+    }
+    function advanceTurn() {
+      const b = state.battle; if (!b) return;
+      let loops = 0;
+      do { b.turnIdx = (b.turnIdx + 1) % b.combatants.length; if (b.turnIdx === 0) b.round += 1; loops++; } while (b.combatants[b.turnIdx].hp <= 0 && loops < 30);
+      if (currentCombatant().isPlayer) { b.economy = { action: true, bonus: true, reaction: true }; b.shieldBuff = false; }
+      saveAppStore(); renderAllGame();
+    }
+    function runEnemyTurns() {
+      if (!state?.battle?.active) return;
+      const b = state.battle, actor = currentCombatant();
+      if (!actor || actor.isPlayer) return renderBattle();
+      const c = state.character, effAC = calcAC() + (b.shieldBuff ? 5 : 0);
+      const roll = rollD20('normal'), tot = roll.val + (actor.atkBonus || 3);
+      if (roll.val === 20 || (roll.val !== 1 && tot >= effAC)) {
+        const dmg = Math.max(1, rollDice(actor.dmg || '1d6').total);
+        c.hp = Math.max(0, c.hp - dmg);
+        b.combatants.find(x => x.isPlayer).hp = c.hp;
+        battleLog(`💢 ${actor.name} (${tot} vs AC ${effAC}) → **${dmg} dmg**!`);
+      } else battleLog(`🛡️ ${actor.name} (${tot} vs AC ${effAC}) tertahan!`);
+      if (!checkBattleEnd()) { advanceTurn(); if (!currentCombatant().isPlayer) setTimeout(runEnemyTurns, 500); }
+    }
+    function checkBattleEnd() {
+      const b = state?.battle; if (!b) return true;
+      const alive = b.combatants.filter(x => !x.isPlayer && x.hp > 0);
+      if (!alive.length) {
+        const xp = b.combatants.filter(x => !x.isPlayer).reduce((s, e) => s + (e.xp || 50), 0);
+        const gp = b.combatants.filter(x => !x.isPlayer).reduce((s, e) => s + (e.gp || 5), 0);
+        state.character.gp += gp; awardXP(xp, false);
+        state.messages.push({ id: 'win_' + Date.now(), role: 'gm', text: `🏆 **Kemenangan!** ${b.name} berakhir. Hadiah: **+${xp} XP**, **+${gp} GP**.`, npcs: [], triggeredLore: [] });
+        state.battle = null; saveAppStore(); renderAllGame(); return true;
+      }
+      if (state.character.hp <= 0) {
+        toast('0 HP! Gunakan Death Saves atau Long Rest.', 'danger');
+        state.battle = null; saveAppStore(); renderAllGame(); return true;
+      }
+      return false;
+    }
+
+    function useItem(id) {
+      const c = state.character, it = c.inventory.find(i => i.id === id); if (!it) return;
+      if (['weapon', 'armor', 'shield'].includes(it.type)) {
+        if (it.type === 'armor') c.inventory.filter(x => x.type === 'armor' && x.id !== it.id).forEach(x => x.equipped = false);
+        it.equipped = !it.equipped;
+        toast(`${it.name}: ${it.equipped ? 'Equipped' : 'Unequipped'}`);
+      } else if (it.type === 'potion') {
+        const heal = rollDice(it.val || '2d4+2').total;
+        c.hp = Math.min(c.maxHp, c.hp + heal);
+        if ((it.qty || 1) > 1) it.qty -= 1; else c.inventory = c.inventory.filter(x => x.id !== id);
+        toast(`+${heal} HP (${it.name})`, 'success');
+      }
+      saveAppStore(); renderAllGame();
+    }
+
+    // =========================================================================
+    // RENDER GAME TABS
+    // =========================================================================
+    function switchTab(tabId) {
+      if (!state) return;
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-' + tabId)?.classList.remove('hidden');
+      renderNav(); saveAppStore();
+    }
+    function renderNav() {
+      const labels = t('tabs');
+      const items = [
+        { id: 'story', icon: '📜', label: labels.story },
+        { id: 'sheet', icon: '🛡️', label: labels.sheet },
+        { id: 'spells', icon: '✨', label: labels.spells },
+        { id: 'battle', icon: '⚔️', label: labels.battle, dot: !!state?.battle?.active },
+        { id: 'world', icon: '🗺️', label: labels.world }
+      ];
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const it = items.find(x => x.id === btn.dataset.tab);
+        const on = state?.activeTab === it.id;
+        btn.className = `nav-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${on ? 'bg-accent-soft text-theme-accent border border-theme' : 'text-theme-secondary'}`;
+        btn.innerHTML = `<span>${it.icon}</span><span>${it.label}</span>${it.dot ? '<span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>' : ''}`;
+      });
+      document.querySelectorAll('.mnav-tab').forEach(btn => {
+        const it = items.find(x => x.id === btn.dataset.tab);
+        const on = state?.activeTab === it.id;
+        btn.className = `mnav-tab flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold relative ${on ? 'text-theme-accent' : 'text-theme-muted'}`;
+        btn.innerHTML = `<span class="text-base leading-none">${it.icon}</span><span>${it.label}</span>${it.dot ? '<span class="absolute top-2 right-4 w-2 h-2 rounded-full bg-rose-500"></span>' : ''}`;
+      });
+    }
+    function renderHUD() {
+      const c = state.character, w = getWorld(), loc = getLoc(), isId = appStore.lang === 'id';
+      const times = isId ? ['🌅 Pagi', '☀️ Siang', '🌇 Senja', '🌙 Malam'] : ['🌅 Dawn', '☀️ Noon', '🌇 Dusk', '🌙 Night'];
+      document.getElementById('lbl-home-btn').textContent = t('homeBtn');
+      document.getElementById('btn-lang').textContent = appStore.lang.toUpperCase();
+      document.getElementById('btn-theme').textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+      document.getElementById('hud-lvl').textContent = c.level;
+      document.getElementById('hud-name').textContent = c.name;
+      document.getElementById('hud-class-race').textContent = `${c.race} ${c.cls}`;
+      document.getElementById('hud-loc').textContent = `📍 ${isId ? loc.name_id : loc.name_en}`;
+      document.getElementById('hud-time').textContent = times[state.timeOfDay % 4];
+      document.getElementById('hud-gm-badge').textContent = appStore.settings.gmMode === 'openai' ? t('gmLive') : t('gmLocal');
+      document.getElementById('hud-hp-bar').style.width = `${Math.max(0, Math.min(100, (c.hp / Math.max(1, c.maxHp)) * 100))}%`;
+      document.getElementById('hud-hp-text').textContent = `${c.hp}/${c.maxHp}`;
+      document.getElementById('hud-ac').textContent = calcAC();
+      document.getElementById('hud-xp').textContent = `${c.xp}/${nextLevelXP(c.level)}`;
+      document.getElementById('hud-gp').textContent = c.gp;
+      document.getElementById('banner-world-name').textContent = isId ? w.name_id : w.name_en;
+      document.getElementById('banner-quest').textContent = (isId ? 'Misi: ' : 'Quest: ') + (isId ? w.quest_id : w.quest_en);
+    }
+    function renderStory() {
+      const isId = appStore.lang === 'id', w = getWorld(), loc = getLoc();
+      document.getElementById('turn-counter').textContent = `Turn ${Math.max(1, Math.ceil(state.messages.length / 2))}`;
+      document.getElementById('story-input').placeholder = t('placeholder');
+      document.getElementById('story-log').innerHTML = state.messages.map(m => {
+        if (m.role === 'player') return `<div class="flex justify-end anim-in"><div class="max-w-[85%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-accent-soft border border-theme text-sm"><div class="text-[10px] font-bold text-theme-accent mb-0.5">${esc(state.character.name)}</div><div>${esc(m.text)}</div></div></div>`;
+        const chk = m.check ? `<div class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full border ${m.check.success ? 'border-emerald-500/50 text-emerald-500' : 'border-rose-500/50 text-rose-500'} mb-2">🎲 ${esc(m.check.skillName)}: <b>${m.check.die}${fmtMod(m.check.bonus)}=${m.check.total}</b> vs DC ${m.check.dc}</div>` : '';
+        const npcs = (m.npcs || []).map(n => `<div class="mt-2 pl-3 border-l-2 border-theme"><div class="text-xs font-bold ${n.color || 'text-theme-accent'}">${esc(n.name)}</div><div class="text-xs sm:text-sm italic text-theme-secondary">${esc(n.line)}</div>${state.showThoughts && n.thought ? `<div class="text-[11px] text-arcane-400 mt-0.5">💭 <i>${esc(n.thought)}</i></div>` : ''}</div>`).join('');
+        return `<div class="card-flat rounded-2xl rounded-tl-sm p-3.5 text-sm leading-relaxed anim-in">${chk}<div class="whitespace-pre-line">${esc(m.text).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>${npcs}</div>`;
+      }).join('');
+      const chips = document.getElementById('quick-actions');
+      chips.innerHTML = t('quickChips').map(ch => `<button type="button" data-quick="${esc(ch.text)}" class="qchip card-flat px-2.5 py-1.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0">${esc(ch.label)}</button>`).join('');
+      chips.querySelectorAll('.qchip').forEach(b => b.addEventListener('click', () => handlePlayerAction(b.dataset.quick)));
+
+      const xpPct = Math.min(100, (state.character.xp / nextLevelXP(state.character.level)) * 100);
+      document.getElementById('sidebar-trackers').innerHTML = `<div class="flex justify-between"><span class="text-theme-muted">Lokasi</span><span class="font-semibold">${esc(isId ? loc.name_id : loc.name_en)}</span></div><div><div class="flex justify-between text-[11px] mb-1"><span class="text-theme-muted">XP</span><span class="font-mono">${state.character.xp}/${nextLevelXP(state.character.level)}</span></div><div class="w-full h-1.5 rounded-full bg-black/20 dark:bg-white/10 overflow-hidden"><div class="h-full bg-gold-400" style="width:${xpPct}%"></div></div></div><div class="pt-1 border-t border-theme text-[11px] text-theme-secondary">${esc(isId ? w.quest_id : w.quest_en)}</div>`;
+      const npcsHere = w.npcs.filter(n => n.loc === loc.id);
+      document.getElementById('sidebar-npcs').innerHTML = (npcsHere.length ? npcsHere : w.npcs.slice(0, 2)).map(n => `<div class="card-flat rounded-xl p-2.5 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold ${n.color || 'text-theme-accent'} truncate">${esc(n.name)}</div><div class="text-[10px] text-theme-muted truncate">${esc(isId ? n.role_id : n.role_en)}</div></div><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500">${n.disp >= 0 ? '+' : ''}${n.disp}</span></div>`).join('');
+      const ctxTok = Math.round((JSON.stringify(state.character).length + state.messages.slice(-6).map(m => m.text).join('').length) / 3.8) + 120;
+      const limit = Number(appStore.settings.ctxLimit) || 8000;
+      document.getElementById('sidebar-ctx-label').textContent = `${ctxTok} / ${limit}`;
+      document.getElementById('ctx-mini-meter').textContent = `Ctx: ~${ctxTok} / ${limit} tok`;
+      document.getElementById('sidebar-ctx-bar').innerHTML = `<div style="width:${Math.min(100, (ctxTok / limit) * 100)}%" class="bg-gradient-to-r from-amber-400 via-violet-400 to-rose-400"></div>`;
+      document.getElementById('sidebar-ctx-legend').innerHTML = `<span>🟡 World</span><span>🟢 Sheet</span><span>🟣 Lore</span><span>🔵 Mem</span><span>🔴 Chat</span>`;
+    }
+    function renderSheet() {
+      const c = state.character, isId = appStore.lang === 'id', pb = profBonus(c.level), spStat = getSpellStat(), spMod = modOf(c.stats[spStat]);
+      document.getElementById('inp-char-name').value = c.name;
+      document.getElementById('inp-char-race').innerHTML = Object.keys(RACE_DATA).map(r => `<option ${c.race === r ? 'selected' : ''}>${r}</option>`).join('');
+      document.getElementById('inp-char-class').innerHTML = Object.keys(CLASS_DATA).map(cl => `<option ${c.cls === cl ? 'selected' : ''}>${cl}</option>`).join('');
+      document.getElementById('inp-char-bg').innerHTML = Object.keys(BG_DATA).map(b => `<option ${c.bg === b ? 'selected' : ''}>${b}</option>`).join('');
+      document.getElementById('sheet-lvl-val').textContent = `Lv ${c.level}`;
+      document.getElementById('sheet-xp-val').textContent = `${c.xp}/${nextLevelXP(c.level)}`;
+      document.getElementById('sheet-ac').textContent = calcAC();
+      document.getElementById('btn-roll-init-sheet').textContent = fmtMod(modOf(c.stats.DEX));
+      document.getElementById('sheet-prof').textContent = fmtMod(pb);
+      document.getElementById('sheet-speed').textContent = `${RACE_DATA[c.race]?.speed || 30} ft`;
+      document.getElementById('sheet-hp').textContent = `${c.hp}/${c.maxHp}`;
+      document.getElementById('sheet-hitdice').textContent = `HD: ${c.level - c.hitDiceUsed}/${c.level} (d${CLASS_DATA[c.cls]?.hd || 8})`;
+      document.getElementById('sheet-spelldc').textContent = `${8 + pb + spMod} / ${fmtMod(pb + spMod)}`;
+      document.getElementById('sheet-spellstat').textContent = spStat;
+      const abGrid = document.getElementById('ability-grid');
+      abGrid.innerHTML = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].map(st => `<div class="card-flat rounded-xl p-2.5 text-center"><div class="text-[11px] font-bold text-theme-muted">${st}</div><div class="text-2xl font-display font-bold text-theme-accent">${fmtMod(modOf(c.stats[st]))}</div><div class="flex items-center justify-center gap-1.5 mt-1"><button data-stat="${st}" data-d="-1" class="stat-adj w-6 h-6 rounded bg-black/10 dark:bg-white/10 font-bold text-xs">-</button><span class="font-mono font-bold text-sm w-6">${c.stats[st]}</span><button data-stat="${st}" data-d="1" class="stat-adj w-6 h-6 rounded bg-black/10 dark:bg-white/10 font-bold text-xs">+</button></div></div>`).join('');
+      abGrid.querySelectorAll('.stat-adj').forEach(btn => btn.addEventListener('click', () => { c.stats[btn.dataset.stat] = Math.max(1, Math.min(30, c.stats[btn.dataset.stat] + Number(btn.dataset.d))); saveAppStore(); renderAllGame(); }));
+      const clsSaves = CLASS_DATA[c.cls]?.saves || [];
+      document.getElementById('saves-list').innerHTML = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].map(st => `<div class="flex justify-between text-xs px-2 py-1"><span>${clsSaves.includes(st) ? '●' : '○'} ${st} Save</span><span class="font-mono font-bold">${fmtMod(modOf(c.stats[st]) + (clsSaves.includes(st) ? pb : 0))}</span></div>`).join('');
+      document.getElementById('ds-successes').innerHTML = [1, 2, 3].map(n => `<button data-ds="ok" data-n="${n}" class="ds-pip w-5 h-5 rounded-full border ${c.deathSaves.ok >= n ? 'bg-emerald-500 border-emerald-400' : 'border-theme'}"></button>`).join('');
+      document.getElementById('ds-failures').innerHTML = [1, 2, 3].map(n => `<button data-ds="fail" data-n="${n}" class="ds-pip w-5 h-5 rounded-full border ${c.deathSaves.fail >= n ? 'bg-rose-500 border-rose-400' : 'border-theme'}"></button>`).join('');
+      document.querySelectorAll('.ds-pip').forEach(b => b.addEventListener('click', () => { const k = b.dataset.ds, n = Number(b.dataset.n); c.deathSaves[k] = c.deathSaves[k] === n ? n - 1 : n; saveAppStore(); renderSheet(); }));
+      const skList = document.getElementById('skills-list');
+      skList.innerHTML = SKILLS_5E.map(sk => {
+        const p = c.skillProf[sk.id] || 0;
+        return `<div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-accent-soft text-xs"><div class="flex items-center gap-2 min-w-0"><button data-skp="${sk.id}" class="sk-prof font-bold w-5 ${p ? 'text-theme-accent' : 'text-theme-muted'}">${p === 2 ? '★' : p === 1 ? '●' : '○'}</button><button data-skr="${sk.id}" class="sk-roll truncate hover:underline text-left font-medium">${isId ? sk.id_name : sk.en_name}</button></div><span class="font-mono font-bold">${fmtMod(modOf(c.stats[sk.stat]) + p * pb)}</span></div>`;
+      }).join('');
+      skList.querySelectorAll('.sk-prof').forEach(b => b.addEventListener('click', () => { c.skillProf[b.dataset.skp] = ((c.skillProf[b.dataset.skp] || 0) + 1) % 3; saveAppStore(); renderSheet(); }));
+      skList.querySelectorAll('.sk-roll').forEach(b => b.addEventListener('click', () => { const res = autoRollSkill(b.dataset.skr, 12); toast(`🎲 ${res.skillName}: ${res.total}`, res.success ? 'success' : 'info'); }));
+    }
+    function renderSpellsAndInv() {
+      const c = state.character, isId = appStore.lang === 'id', pb = profBonus(c.level), spMod = modOf(c.stats[getSpellStat()]);
+      document.getElementById('spellbook-meta').textContent = `Save DC ${8 + pb + spMod} · Spell Atk ${fmtMod(pb + spMod)}`;
+      const maxSlots = calcSpellSlotsMax();
+      document.getElementById('spell-slots-bar').innerHTML = [1, 2, 3].map(lvl => maxSlots[lvl] ? `<div class="card-flat px-2.5 py-1 rounded-lg text-xs font-mono">Lv ${lvl}: <span class="text-arcane-400 font-bold">${'◆ '.repeat(maxSlots[lvl] - (c.spellSlotsUsed[lvl] || 0))}${'◇ '.repeat(c.spellSlotsUsed[lvl] || 0)}</span></div>` : '').join('');
+      const filtered = SPELLS_DB.filter(s => state.spellFilter === 'all' || String(s.lvl) === state.spellFilter);
+      const spEl = document.getElementById('spells-list');
+      spEl.innerHTML = filtered.map(sp => `<div class="card-flat rounded-xl p-3 flex items-start justify-between gap-2"><div><div class="font-bold text-sm">${esc(sp.name)} <span class="text-[10px] font-mono text-arcane-400">${sp.lvl === 0 ? 'Cantrip' : 'Lv' + sp.lvl}</span></div><p class="text-[11px] text-theme-secondary">${esc(isId ? sp.desc_id : sp.desc_en)}</p></div><button data-cast="${sp.id}" class="cast-btn arcane-btn px-2.5 py-1.5 rounded-lg text-[11px]">Cast</button></div>`).join('');
+      spEl.querySelectorAll('.cast-btn').forEach(b => b.addEventListener('click', () => castSpell(b.dataset.cast, !!state.battle?.active)));
+
+      // DLC Items Drawer
+      const dlcItems = getAllDlcItems();
+      const drawer = document.getElementById('dlc-items-drawer');
+      drawer.classList.toggle('hidden', dlcItems.length === 0);
+      if (dlcItems.length) {
+        const pills = document.getElementById('dlc-items-pills');
+        pills.innerHTML = dlcItems.map((it, idx) => `<button type="button" data-didx="${idx}" class="dlc-claim card-flat px-2.5 py-1 rounded-lg text-[11px] font-semibold hover:border-gold-400">+ ${esc(it.name)} (${esc(it.val || it.type)})</button>`).join('');
+        pills.querySelectorAll('.dlc-claim').forEach(b => b.addEventListener('click', () => {
+          const it = dlcItems[Number(b.dataset.didx)];
+          c.inventory.push({ ...it, id: 'dlc_i_' + Date.now(), qty: 1, equipped: false });
+          saveAppStore(); renderSpellsAndInv(); toast(`+ ${it.name} dari DLC!`, 'success');
+        }));
+      }
+
+      const totalWt = c.inventory.reduce((s, i) => s + (Number(i.weight) || 0) * (Number(i.qty) || 1), 0);
+      document.getElementById('inv-weight-meta').textContent = `Beban: ${totalWt.toFixed(1)} / ${c.stats.STR * 15} lb`;
+      document.getElementById('inv-weight-bar').style.width = `${Math.min(100, (totalWt / Math.max(1, c.stats.STR * 15)) * 100)}%`;
+      document.getElementById('inv-gp').textContent = c.gp;
+      document.getElementById('inv-sp').textContent = c.sp;
+      const invEl = document.getElementById('inventory-list');
+      invEl.innerHTML = c.inventory.map(it => `<div class="card-flat rounded-xl p-2.5 flex items-center justify-between gap-2"><div><div class="font-semibold text-xs sm:text-sm">${esc(it.name)} ${it.equipped ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500">EQ</span>' : ''} ${it.qty > 1 ? `x${it.qty}` : ''}</div><div class="text-[10px] text-theme-muted uppercase">${esc(it.type)} · ${esc(it.val || '-')}</div></div><div class="flex gap-1"><button data-use="${it.id}" class="inv-use card-flat px-2 py-1 rounded-lg text-[10px] font-semibold">${it.type === 'potion' ? 'Minum' : (it.equipped ? 'Unequip' : 'Equip')}</button><button data-del="${it.id}" class="inv-del text-rose-500 px-1.5 text-xs">✕</button></div></div>`).join('');
+      invEl.querySelectorAll('.inv-use').forEach(b => b.addEventListener('click', () => useItem(b.dataset.use)));
+      invEl.querySelectorAll('.inv-del').forEach(b => b.addEventListener('click', () => { c.inventory = c.inventory.filter(x => x.id !== b.dataset.del); saveAppStore(); renderAllGame(); }));
+    }
+    function renderBattle() {
+      const encs = getAllEncounters();
+      const sel = document.getElementById('encounter-select');
+      const curVal = sel.value;
+      sel.innerHTML = Object.entries(encs).map(([k, v]) => `<option value="${k}">${esc(appStore.lang === 'id' ? v.name_id : v.name_en)}</option>`).join('');
+      if (curVal && encs[curVal]) sel.value = curVal;
+
+      const empty = document.getElementById('battle-arena-empty'), active = document.getElementById('battle-arena-active');
+      if (!state?.battle?.active) { empty.classList.remove('hidden'); active.classList.add('hidden'); return; }
+      empty.classList.add('hidden'); active.classList.remove('hidden');
+      const b = state.battle, cur = currentCombatant();
+      document.getElementById('battle-round').textContent = b.round;
+      document.getElementById('init-queue').innerHTML = b.combatants.map(x => `<div class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border ${cur?.id === x.id ? 'border-gold-400 bg-accent-soft text-theme-accent' : 'border-theme card-flat'}">${x.isPlayer ? '🛡️' : '👹'} ${esc(x.name)} (${x.init})</div>`).join('');
+      document.getElementById('combatants-grid').innerHTML = b.combatants.map(x => `<div class="card-flat rounded-xl p-3 border ${cur?.id === x.id ? 'border-gold-400' : 'border-theme'} ${x.hp <= 0 ? 'opacity-40' : ''}"><div class="flex justify-between mb-1 font-bold text-xs"><span>${esc(x.name)}</span><span class="font-mono">AC ${x.ac}</span></div><div class="w-full h-2 rounded-full bg-black/20 dark:bg-white/10 overflow-hidden mb-1"><div class="h-full ${x.isPlayer ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${Math.max(0, (x.hp / x.maxHp) * 100)}%"></div></div><div class="text-[11px] font-mono">${x.hp}/${x.maxHp} HP</div></div>`).join('');
+      const target = b.combatants.find(x => !x.isPlayer && x.hp > 0);
+      const wpn = state.character.inventory.find(i => i.type === 'weapon' && i.equipped) || { id: 'unarmed', name: 'Unarmed', val: '1d4' };
+      const bar = document.getElementById('battle-actions-bar');
+      if (!cur?.isPlayer) bar.innerHTML = `<span class="text-xs italic text-theme-muted">Giliran musuh...</span>`;
+      else {
+        bar.innerHTML = `<button id="b-atk" class="accent-btn px-3 py-2 rounded-xl text-xs font-bold">⚔️ ${esc(wpn.name)}</button><button id="b-fire" class="arcane-btn px-3 py-2 rounded-xl text-xs font-bold">🔥 Fire Bolt</button><button id="b-mm" class="arcane-btn px-3 py-2 rounded-xl text-xs font-bold">✨ Magic Missile</button><button id="b-pass" class="card-flat px-3 py-2 rounded-xl text-xs font-semibold">⏭ End Turn</button>`;
+        document.getElementById('b-atk').addEventListener('click', () => target && playerAttack(wpn.id, target.id));
+        document.getElementById('b-fire').addEventListener('click', () => castSpell('fire_bolt', true));
+        document.getElementById('b-mm').addEventListener('click', () => castSpell('magic_missile', true));
+        document.getElementById('b-pass').addEventListener('click', endPlayerTurn);
+      }
+      document.getElementById('battle-log').innerHTML = b.log.map(l => `<div class="py-1 border-b border-theme/40">${esc(l).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>`).join('');
+    }
+    function renderWorld() {
+      const isId = appStore.lang === 'id', w = getWorld();
+      const wg = document.getElementById('world-cards-grid');
+      wg.innerHTML = state.worlds.map(wd => `<div class="card-flat rounded-xl p-3 border ${wd.id === state.activeWorldId ? 'border-gold-400 bg-accent-soft' : 'border-theme'}"><div class="font-display font-bold text-sm">${esc(isId ? wd.name_id : wd.name_en)} ${wd.isDlc ? '<span class="text-[9px] text-arcane-400">[DLC]</span>' : ''}</div><div class="text-[10px] text-theme-accent mb-2">${esc(isId ? wd.vibe_id : wd.vibe_en)}</div><button data-sw="${wd.id}" class="wsw ${wd.id === state.activeWorldId ? 'bg-emerald-500/20 text-emerald-500' : 'accent-btn'} w-full py-1.5 rounded-lg text-[11px] font-bold">${wd.id === state.activeWorldId ? '✓ Aktif' : 'Mainkan'}</button></div>`).join('');
+      wg.querySelectorAll('.wsw').forEach(b => b.addEventListener('click', () => { state.activeWorldId = b.dataset.sw; state.currentLocId = getWorld().locations[0].id; state.messages = [buildOpeningMessage(state)]; saveAppStore(); renderAllGame(); switchTab('story'); }));
+      const ml = document.getElementById('map-nodes-list');
+      ml.innerHTML = w.locations.map(l => `<div class="card-flat rounded-xl p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-xs">${l.id === state.currentLocId ? '📍' : '◇'} ${esc(isId ? l.name_id : l.name_en)} <span class="text-[10px] font-mono text-theme-muted">(${l.danger})</span></div><div class="text-[11px] text-theme-muted">${esc(isId ? l.desc_id : l.desc_en)}</div></div><button data-trv="${l.id}" class="trv accent-btn px-2.5 py-1.5 rounded-lg text-[11px]" ${l.id === state.currentLocId ? 'disabled style="opacity:0.4"' : ''}>Pergi</button></div>`).join('');
+      ml.querySelectorAll('.trv').forEach(b => b.addEventListener('click', () => { state.currentLocId = b.dataset.trv; saveAppStore(); renderAllGame(); switchTab('story'); }));
+      document.getElementById('npc-roster-list').innerHTML = w.npcs.map(n => `<div class="card-flat rounded-xl p-3"><div class="flex justify-between font-bold text-sm"><span>${esc(n.name)}</span><span class="font-mono text-xs text-emerald-500">${n.disp >= 0 ? '+' : ''}${n.disp}</span></div><p class="text-xs text-theme-secondary">${esc(isId ? n.bio_id : n.bio_en)}</p><div class="text-[11px] text-arcane-400 mt-1">💭 <i>${esc(isId ? n.secret_id : n.secret_en)}</i></div></div>`).join('');
+      document.getElementById('lorebook-list').innerHTML = w.lorebook.map(l => `<div class="card-flat rounded-xl p-2.5 text-xs"><div class="font-mono text-[10px] text-arcane-400 font-bold">🔑 ${esc(l.keys)}</div><div>${esc(isId ? l.text_id : l.text_en)}</div></div>`).join('');
+      document.getElementById('memory-list').innerHTML = state.memories.map(m => `<div class="card-flat rounded-xl p-2.5 text-xs">${m.auto ? '⚡' : '📌'} ${esc(isId ? m.text_id : m.text_en)}</div>`).join('');
+    }
+    function renderAllGame() {
+      if (!state) return;
+      renderNav(); renderHUD(); renderStory(); renderSheet(); renderSpellsAndInv(); renderBattle(); renderWorld();
+    }
+
+    // =========================================================================
+    // DLC STUDIO HANDLERS
+    // =========================================================================
+    function updateDlcDraftSummary() {
+      document.getElementById('dlc-draft-summary').textContent =
+        `${dlcDraft.stories.length} Story · ${dlcDraft.items.length} Item · ${dlcDraft.monsters.length} Monster`;
+    }
+
+    function bindEvents() {
+      // Home / Global Navigation
+      document.getElementById('btn-go-home').addEventListener('click', () => showScreen('home'));
+      document.getElementById('btn-home-icon').addEventListener('click', () => showScreen('home'));
+      document.getElementById('btn-home-new-hero').addEventListener('click', openCharacterCreator);
+      document.getElementById('btn-cc-cancel').addEventListener('click', () => showScreen('home'));
+      document.getElementById('btn-cc-finish').addEventListener('click', finalizeCharacterAndStart);
+
+      // Character Creator Fields
+      document.getElementById('cc-name').addEventListener('input', e => { ccDraft.name = e.target.value; document.getElementById('cc-prev-name').textContent = ccDraft.name || 'Hero'; });
+      document.getElementById('cc-align').addEventListener('change', e => { ccDraft.align = e.target.value; });
+      document.getElementById('cc-bio').addEventListener('input', e => { ccDraft.bio = e.target.value; });
+      document.getElementById('cc-race').addEventListener('change', e => { ccDraft.race = e.target.value; renderCreator(); });
+      document.getElementById('cc-class').addEventListener('change', e => { ccDraft.cls = e.target.value; renderCreator(); });
+      document.getElementById('cc-bg').addEventListener('change', e => { ccDraft.bg = e.target.value; ccDraft.skills = [...BG_DATA[ccDraft.bg].skills]; renderCreator(); });
+      document.getElementById('btn-cc-std').addEventListener('click', () => { ccDraft.baseStats = { STR: 15, DEX: 14, CON: 13, INT: 12, WIS: 10, CHA: 8 }; renderCreator(); });
+      document.getElementById('btn-cc-roll').addEventListener('click', () => {
+        ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].forEach(st => {
+          const r = [0, 0, 0, 0].map(() => Math.floor(Math.random() * 6) + 1).sort((a, b) => b - a);
+          ccDraft.baseStats[st] = r[0] + r[1] + r[2];
+        });
+        renderCreator(); toast('Stats di-roll (4d6 drop lowest)!', 'success');
+      });
+
+      // DLC Hub & Studio
+      document.getElementById('btn-open-dlc-studio').addEventListener('click', () => openModal('modal-dlc'));
+      document.getElementById('btn-open-dlc-from-world').addEventListener('click', () => openModal('modal-dlc'));
+      document.getElementById('btn-dl-dlc-template').addEventListener('click', downloadDlcTemplate);
+      document.getElementById('inp-import-dlc').addEventListener('change', e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const d = JSON.parse(String(r.result));
+            if (d.format !== 'kronika5e-dlc' && !d.stories && !d.items && !d.monsters) throw new Error('Invalid DLC');
+            d.id = d.id || 'dlc_' + Date.now();
+            d.active = true;
+            appStore.dlcs.unshift(d);
+            if (state) state.worlds = mergeDlcWorldsIntoSave(state.worlds);
+            saveAppStore(); renderHome();
+            toast(`DLC "${d.name || 'Pack'}" terpasang!`, 'success');
+          } catch (err) { toast('Format JSON DLC tidak valid.', 'danger'); }
+        };
+        r.readAsText(f);
+      });
+
+      document.querySelectorAll('.dlc-subtab').forEach(btn => btn.addEventListener('click', () => {
+        document.querySelectorAll('.dlc-subtab').forEach(x => x.classList.remove('border-arcane-400', 'text-arcane-400'));
+        btn.classList.add('border-arcane-400', 'text-arcane-400');
+        document.querySelectorAll('.dlc-pane').forEach(p => p.classList.add('hidden'));
+        document.getElementById('dlc-pane-' + btn.dataset.dlctab)?.classList.remove('hidden');
+      }));
+
+      document.getElementById('btn-dlc-add-story').addEventListener('click', () => {
+        const name = document.getElementById('dlc-st-name').value.trim();
+        if (!name) return toast('Isi judul story terlebih dahulu.', 'danger');
+        dlcDraft.stories.push({
+          id: 'st_' + Date.now(), name_id: name, name_en: name,
+          vibe_id: document.getElementById('dlc-st-vibe').value || 'Fantasy', vibe_en: document.getElementById('dlc-st-vibe').value || 'Fantasy',
+          quest_id: document.getElementById('dlc-st-quest').value || 'Jelajahi dunia baru.', quest_en: document.getElementById('dlc-st-quest').value || 'Explore this new realm.',
+          intro_id: document.getElementById('dlc-st-intro').value || 'Petualangan baru dimulai.', intro_en: document.getElementById('dlc-st-intro').value || 'A new adventure begins.',
+          startLoc: document.getElementById('dlc-st-loc').value || 'Titik Awal',
+          mainNpc: document.getElementById('dlc-st-npc').value || 'Pemandu'
+        });
+        document.getElementById('dlc-st-name').value = '';
+        updateDlcDraftSummary(); toast('+ Story ditambahkan ke draft!', 'success');
+      });
+
+      document.getElementById('btn-dlc-add-item').addEventListener('click', () => {
+        const name = document.getElementById('dlc-it-name').value.trim();
+        if (!name) return toast('Isi nama item terlebih dahulu.', 'danger');
+        dlcDraft.items.push({
+          id: 'it_' + Date.now(), name, type: document.getElementById('dlc-it-type').value,
+          val: document.getElementById('dlc-it-val').value || '1d8', stat: document.getElementById('dlc-it-stat').value || 'STR',
+          weight: Number(document.getElementById('dlc-it-wt').value) || 2
+        });
+        document.getElementById('dlc-it-name').value = '';
+        updateDlcDraftSummary(); toast('+ Item ditambahkan ke draft!', 'success');
+      });
+
+      document.getElementById('btn-dlc-add-monster').addEventListener('click', () => {
+        const name = document.getElementById('dlc-mo-name').value.trim();
+        if (!name) return toast('Isi nama monster terlebih dahulu.', 'danger');
+        dlcDraft.monsters.push({
+          id: 'mo_' + Date.now(), name, cr: document.getElementById('dlc-mo-cr').value || '1',
+          hp: Number(document.getElementById('dlc-mo-hp').value) || 24, ac: Number(document.getElementById('dlc-mo-ac').value) || 13,
+          atkBonus: Number(document.getElementById('dlc-mo-atk').value) || 4, dmg: document.getElementById('dlc-mo-dmg').value || '1d8+2',
+          xp: Number(document.getElementById('dlc-mo-xp').value) || 150, gp: Number(document.getElementById('dlc-mo-gp').value) || 20
+        });
+        document.getElementById('dlc-mo-name').value = '';
+        updateDlcDraftSummary(); toast('+ Monster ditambahkan ke draft!', 'success');
+      });
+
+      document.getElementById('btn-dlc-download-draft').addEventListener('click', () => {
+        const pack = { ...dlcDraft, name: document.getElementById('dlc-meta-name').value.trim() || 'Custom DLC', author: document.getElementById('dlc-meta-author').value.trim() || 'Creator' };
+        downloadJSON(pack, `dlc_${pack.name.toLowerCase().replace(/\W+/g, '_')}.json`);
+      });
+
+      document.getElementById('btn-dlc-save-pack').addEventListener('click', () => {
+        const total = dlcDraft.stories.length + dlcDraft.items.length + dlcDraft.monsters.length;
+        if (!total) return toast('Tambahkan minimal 1 Story, Item, atau Monster.', 'danger');
+        const pack = {
+          ...JSON.parse(JSON.stringify(dlcDraft)),
+          id: 'dlc_' + Date.now(), active: true,
+          name: document.getElementById('dlc-meta-name').value.trim() || 'Ekspansi Kustom',
+          author: document.getElementById('dlc-meta-author').value.trim() || 'Creator'
+        };
+        appStore.dlcs.unshift(pack);
+        if (state) state.worlds = mergeDlcWorldsIntoSave(state.worlds);
+        dlcDraft = { format: 'kronika5e-dlc', version: '1.0', name: '', author: '', stories: [], items: [], monsters: [] };
+        updateDlcDraftSummary(); saveAppStore(); closeModal('modal-dlc');
+        if (activeScreen === 'home') renderHome(); else renderAllGame();
+        toast(`DLC "${pack.name}" berhasil dipasang!`, 'success');
+      });
+
+      // Tabs & Modals
+      document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+      document.querySelectorAll('[data-goto]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
+      document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
+      document.getElementById('btn-lang').addEventListener('click', () => {
+        appStore.lang = appStore.lang === 'id' ? 'en' : 'id'; saveAppStore();
+        if (activeScreen === 'home') renderHome();
+        else if (activeScreen === 'create') renderCreator();
+        else renderAllGame();
+      });
+      document.getElementById('btn-theme').addEventListener('click', () => {
+        const dark = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('kronika5e_theme', dark ? 'dark' : 'light'); } catch (e) {}
+        document.getElementById('btn-theme').textContent = dark ? '☀️' : '🌙';
+      });
+      document.getElementById('btn-dice-modal').addEventListener('click', () => openModal('modal-dice'));
+      document.querySelectorAll('.adv-btn').forEach(b => b.addEventListener('click', () => {
+        if (state) state.diceAdv = b.dataset.adv;
+        document.querySelectorAll('.adv-btn').forEach(x => x.classList.remove('border-gold-400'));
+        b.classList.add('border-gold-400');
+      }));
+      document.querySelectorAll('.die-roll-btn').forEach(b => b.addEventListener('click', () => {
+        const sides = Number(b.dataset.die);
+        if (sides === 20) {
+          const r = rollD20(state?.diceAdv || 'normal');
+          document.getElementById('dice-result-num').textContent = r.val;
+          document.getElementById('dice-result-detail').textContent = r.pair.length > 1 ? `d20 (${r.mode}): [${r.pair.join(', ')}]` : 'd20 Normal';
+        } else {
+          document.getElementById('dice-result-num').textContent = Math.floor(Math.random() * sides) + 1;
+          document.getElementById('dice-result-detail').textContent = `d${sides}`;
+        }
+      }));
+
+      // Settings
+      document.getElementById('btn-settings-modal').addEventListener('click', () => {
+        document.getElementById('cfg-gm-mode').value = appStore.settings.gmMode;
+        document.getElementById('cfg-api-url').value = appStore.settings.apiUrl;
+        document.getElementById('cfg-api-model').value = appStore.settings.apiModel;
+        document.getElementById('cfg-api-key').value = appStore.settings.apiKey;
+        document.getElementById('cfg-ctx-limit').value = String(appStore.settings.ctxLimit || 8000);
+        document.getElementById('cfg-api-fields').classList.toggle('hidden', appStore.settings.gmMode !== 'openai');
+        openModal('modal-settings');
+      });
+      document.getElementById('cfg-gm-mode').addEventListener('change', e => {
+        appStore.settings.gmMode = e.target.value;
+        document.getElementById('cfg-api-fields').classList.toggle('hidden', e.target.value !== 'openai');
+        saveAppStore(); if (state) renderHUD();
+      });
+      ['cfg-api-url', 'cfg-api-model', 'cfg-api-key', 'cfg-ctx-limit'].forEach(id => document.getElementById(id).addEventListener('change', e => {
+        const m = { 'cfg-api-url': 'apiUrl', 'cfg-api-model': 'apiModel', 'cfg-api-key': 'apiKey', 'cfg-ctx-limit': 'ctxLimit' };
+        appStore.settings[m[id]] = e.target.value; saveAppStore();
+      }));
+      document.getElementById('btn-export-save').addEventListener('click', () => {
+        if (!state) return toast('Pilih/buat Save Game dulu.', 'danger');
+        downloadJSON(state, `kronika5e_${state.character.name.toLowerCase().replace(/\W+/g, '_')}.json`);
+      });
+      document.getElementById('inp-import-json').addEventListener('change', e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const sv = JSON.parse(String(r.result));
+            if (!sv.character) throw new Error('Invalid');
+            sv.id = 'imp_' + Date.now();
+            appStore.saves.unshift(sv); state = sv; saveAppStore(); closeModal('modal-settings'); showScreen('game');
+            toast('Save berhasil diimpor!', 'success');
+          } catch (err) { toast('File save tidak valid.', 'danger'); }
+        };
+        r.readAsText(f);
+      });
+      document.getElementById('btn-copy-prompt').addEventListener('click', () => {
+        if (!state) return;
+        const txt = buildFullGMPrompt('(aksi)', []);
+        navigator.clipboard?.writeText(txt).then(() => toast('Prompt GM disalin!', 'success'));
+      });
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        appStore = defaultAppStore(); state = null;
+        try { localStorage.removeItem('kronika5e_hub_v2'); } catch (e) {}
+        closeModal('modal-settings'); showScreen('home');
+        toast('Semua data direset.');
+      });
+
+      // Game action bindings
+      document.getElementById('story-form').addEventListener('submit', e => { e.preventDefault(); const i = document.getElementById('story-input'); if (i.value.trim()) { const v = i.value; i.value = ''; handlePlayerAction(v); } });
+      document.getElementById('btn-toggle-thoughts').addEventListener('click', () => { if (!state) return; state.showThoughts = !state.showThoughts; saveAppStore(); renderStory(); });
+      document.getElementById('btn-regen-turn').addEventListener('click', () => { if (!state) return; const u = [...state.messages].reverse().find(m => m.role === 'player'); if (!u) return; if (state.messages[state.messages.length - 1]?.role === 'gm') state.messages.pop(); const g = runLocalGM(u.text); state.messages.push({ id: 'gm_' + Date.now(), role: 'gm', text: g.text, npcs: g.npcs, check: g.check }); saveAppStore(); renderStory(); });
+      document.getElementById('btn-undo-turn').addEventListener('click', () => { if (!state || state.messages.length <= 1) return; state.messages.pop(); if (state.messages[state.messages.length - 1]?.role === 'player') state.messages.pop(); saveAppStore(); renderStory(); });
+      document.getElementById('btn-start-quick-battle').addEventListener('click', () => state && startEncounter(pickRandomEncounterId()));
+      document.getElementById('btn-short-rest').addEventListener('click', () => state && shortRest());
+      document.getElementById('btn-long-rest').addEventListener('click', () => state && longRest());
+      document.getElementById('btn-hp-minus').addEventListener('click', () => { if (!state) return; state.character.hp = Math.max(0, state.character.hp - 1); saveAppStore(); renderAllGame(); });
+      document.getElementById('btn-hp-plus').addEventListener('click', () => { if (!state) return; state.character.hp = Math.min(state.character.maxHp, state.character.hp + 1); saveAppStore(); renderAllGame(); });
+      document.getElementById('inp-char-name').addEventListener('input', e => { if (!state) return; state.character.name = e.target.value; saveAppStore(); renderHUD(); });
+      document.getElementById('inp-char-race').addEventListener('change', e => { if (!state) return; state.character.race = e.target.value; saveAppStore(); renderAllGame(); });
+      document.getElementById('inp-char-class').addEventListener('change', e => { if (!state) return; state.character.cls = e.target.value; saveAppStore(); renderAllGame(); });
+      document.getElementById('inp-char-bg').addEventListener('change', e => { if (!state) return; state.character.bg = e.target.value; saveAppStore(); });
+      document.getElementById('inp-char-align').addEventListener('change', e => { if (!state) return; state.character.alignment = e.target.value; saveAppStore(); });
+      document.getElementById('btn-roll-init-sheet').addEventListener('click', () => state && toast(`Init: ${rollD20('normal').val + modOf(state.character.stats.DEX)}`, 'success'));
+      document.getElementById('btn-roll-stats').addEventListener('click', () => { if (!state) return; ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].forEach(st => { const r = [0, 0, 0, 0].map(() => Math.floor(Math.random() * 6) + 1).sort((a, b) => b - a); state.character.stats[st] = r[0] + r[1] + r[2]; }); saveAppStore(); renderAllGame(); });
+      document.querySelectorAll('.slvl-btn').forEach(b => b.addEventListener('click', () => { if (!state) return; state.spellFilter = b.dataset.slvl; renderSpellsAndInv(); }));
+      document.getElementById('btn-restore-slots').addEventListener('click', () => { if (!state) return; state.character.spellSlotsUsed = { 1: 0, 2: 0, 3: 0 }; saveAppStore(); renderSpellsAndInv(); });
+      document.getElementById('add-item-form').addEventListener('submit', e => { e.preventDefault(); if (!state) return; const n = document.getElementById('new-item-name').value.trim(); if (!n) return; state.character.inventory.push({ id: 'i_' + Date.now(), name: n, type: document.getElementById('new-item-type').value, val: document.getElementById('new-item-val').value || '-', weight: 2, qty: 1, equipped: false }); document.getElementById('new-item-name').value = ''; saveAppStore(); renderAllGame(); });
+      document.getElementById('btn-start-encounter').addEventListener('click', () => state && startEncounter(document.getElementById('encounter-select').value));
+      document.getElementById('btn-random-encounter').addEventListener('click', () => state && startEncounter(pickRandomEncounterId()));
+      document.getElementById('btn-flee-battle').addEventListener('click', () => { if (!state) return; state.battle = null; saveAppStore(); renderAllGame(); });
+      document.getElementById('add-lore-form').addEventListener('submit', e => { e.preventDefault(); if (!state) return; getWorld().lorebook.push({ id: 'l_' + Date.now(), keys: document.getElementById('lore-keys').value.trim(), text_id: document.getElementById('lore-text').value.trim(), text_en: document.getElementById('lore-text').value.trim() }); document.getElementById('lore-keys').value = ''; document.getElementById('lore-text').value = ''; saveAppStore(); renderWorld(); });
+      document.getElementById('add-mem-form').addEventListener('submit', e => { e.preventDefault(); if (!state) return; state.memories.unshift({ id: 'm_' + Date.now(), text_id: document.getElementById('mem-input').value.trim(), text_en: document.getElementById('mem-input').value.trim(), active: true, auto: false }); document.getElementById('mem-input').value = ''; saveAppStore(); renderWorld(); });
+    }
+
+    // =========================================================================
+    // SPLASH SCREEN BOOT SEQUENCE
+    // =========================================================================
+    function runSplashBoot() {
+      const stages = [
+        { pct: 22, text: 'Memuat database D&D 5e SRD (Ras, Kelas, Skills)...' },
+        { pct: 48, text: 'Menyiapkan Spellbook & sistem Pertempuran...' },
+        { pct: 74, text: 'Mengsinkronkan Save Slots & modul DLC...' },
+        { pct: 95, text: 'Menginisialisasi MNO-Style Game Master...' },
+        { pct: 100, text: 'Siap dimainkan!' }
+      ];
+      const bar = document.getElementById('splash-bar');
+      const txt = document.getElementById('splash-text');
+      const pct = document.getElementById('splash-pct');
+      let i = 0;
+      const step = () => {
+        if (i < stages.length) {
+          bar.style.width = stages[i].pct + '%';
+          txt.textContent = stages[i].text;
+          pct.textContent = stages[i].pct + '%';
+          i++;
+          setTimeout(step, 280);
+        } else {
+          setTimeout(() => {
+            document.getElementById('splash-screen').classList.add('splash-done');
+            showScreen('home');
+          }, 260);
+        }
+      };
+      setTimeout(step, 220);
+    }
+
+    bindEvents();
+    runSplashBoot();
+  </script>
+</body>
+</html>

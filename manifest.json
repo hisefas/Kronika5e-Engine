@@ -1,0 +1,17 @@
+{
+  "name": "Kronika 5e — D&D AI RPG Engine",
+  "short_name": "Kronika 5e",
+  "description": "Engine RPG teks bergaya MNO dengan mekanik otomatis D&D 5e SRD, dukungan dwibahasa (ID/EN), dan sistem DLC JSON.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d0b14",
+  "theme_color": "#0d0b14",
+  "icons": [
+    {
+      "src": "./assets/icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
